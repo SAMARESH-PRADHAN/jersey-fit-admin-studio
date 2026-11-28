@@ -175,36 +175,72 @@ export class SettingsService {
   }
 
   // --- Showcase ---
-  static async listShowcase() {
-    return await db.select().from(showcaseCustomers);
-  }
+  // static async listShowcase() {
+  //   return await db.select().from(showcaseCustomers);
+  // }
 
-  static async createShowcase(input: {
-    name: string;
-    location: string;
-    description: string;
-    image: string;
-    category?: string;
-    subCategory?: string;
-    productId?: string;
-  }) {
-    const id = `showcase-${Date.now()}`;
-    const [story] = await db
-      .insert(showcaseCustomers)
-      .values({
-        id,
-        name: input.name,
-        location: input.location,
-        description: input.description,
-        image: input.image,
-        category: input.category,
-        subCategory: input.subCategory,
-        productId: input.productId,
-      })
-      .returning();
+  // static async createShowcase(input: {
+  //   name: string;
+  //   location: string;
+  //   description: string;
+  //   image: string;
+  //   category?: string;
+  //   subCategory?: string;
+  //   productId?: string;
+  // }) {
+  //   const id = `showcase-${Date.now()}`;
+  //   const [story] = await db
+  //     .insert(showcaseCustomers)
+  //     .values({
+  //       id,
+  //       name: input.name,
+  //       location: input.location,
+  //       description: input.description,
+  //       image: input.image,
+  //       category: input.category,
+  //       subCategory: input.subCategory,
+  //       productId: input.productId,
+  //     })
+  //     .returning();
 
-    return story;
-  }
+  //   return story;
+  // }
+  // listShowcase
+static async listShowcase() {
+  const rows = await db.select().from(showcaseCustomers);
+  return rows.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+}
+
+// createShowcase: accept id
+static async createShowcase(input: {
+  id?: string;
+  name: string;
+  location: string;
+  description: string;
+  image: string;
+  category?: string;
+  subCategory?: string;
+  productId?: string;
+}) {
+  const id = input.id ?? `showcase-${Date.now()}`;
+  const [story] = await db
+    .insert(showcaseCustomers)
+    .values({
+      id,
+      name: input.name,
+      location: input.location,
+      description: input.description,
+      image: input.image,
+      category: input.category,
+      subCategory: input.subCategory,
+      productId: input.productId,
+    })
+    .onConflictDoNothing()
+    .returning();
+  return story ?? { id };
+}
 
   static async deleteShowcase(id: string) {
     await db.delete(showcaseCustomers).where(eq(showcaseCustomers.id, id));
