@@ -31,6 +31,7 @@ export interface PricedCartItem {
   logoFileUrl?: string;
   rosterFileUrl?: string;
   rosterFileName?: string;
+  sizeBreakdown?: { size: string; qty: number; names?: string[]; numbers?: string[] }[];
 }
 
 export interface CartPricingBreakdown {
@@ -165,6 +166,7 @@ export class PricingEngine {
         logoFileUrl: item.logoFileUrl,
         rosterFileUrl: item.rosterFileUrl,
         rosterFileName: item.rosterFileName,
+        sizeBreakdown: item.sizeBreakdown,
       });
     }
 

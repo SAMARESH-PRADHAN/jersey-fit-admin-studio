@@ -131,6 +131,16 @@ export const cartItemInputSchema = z.object({
   logoFileUrl: z.string().optional(),
   rosterFileUrl: z.string().optional(),
   rosterFileName: z.string().optional(),
+  sizeBreakdown: z
+    .array(
+      z.object({
+        size: z.string().min(1),
+        qty: z.number().int().min(1),
+        names: z.array(z.string()).optional(),
+        numbers: z.array(z.string()).optional(),
+      }),
+    )
+    .optional(),
 });
 
 export const addressSchema = z.object({
