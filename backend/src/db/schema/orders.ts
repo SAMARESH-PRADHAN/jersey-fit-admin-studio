@@ -93,6 +93,10 @@ export const orderItems = pgTable("order_items", {
   rosterFileName: varchar("roster_file_name", { length: 255 }),
   names: jsonb("names").$type<string[]>(),
   numbers: jsonb("numbers").$type<string[]>(),
+  // Per-size breakdown: qty + names/numbers for each size (production clarity)
+  sizeBreakdown: jsonb("size_breakdown").$type<
+    { size: string; qty: number; names?: string[]; numbers?: string[] }[]
+  >(),
   note: text("note"),
   discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).default("0").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

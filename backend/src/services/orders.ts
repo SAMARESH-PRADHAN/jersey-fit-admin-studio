@@ -136,6 +136,7 @@ export class OrderService {
           rosterFileName: item.rosterFileName,
           names: item.names,
           numbers: item.numbers,
+          sizeBreakdown: item.sizeBreakdown,
           note: item.note,
           discountPct: String(item.discountPct),
         });

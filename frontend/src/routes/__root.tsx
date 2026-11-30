@@ -6,7 +6,6 @@ import {
   useRouter,
   HeadContent,
   Scripts,
-  useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
@@ -82,14 +81,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+            { title: "Jersey Fit Admin" },
+      { name: "description", content: "Jersey Fit admin panel" },
+      { name: "robots", content: "noindex, nofollow" },
+      { property: "og:title", content: "Jersey Fit Admin" },
+      { property: "og:description", content: "Jersey Fit store operations" },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
+      { name: "twitter:card", content: "summary" },
     ],
     links: [
       {
@@ -121,16 +119,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isAdmin = pathname.startsWith("/admin");
 
   return (
     <QueryClientProvider client={queryClient}>
-      {isAdmin ? <Outlet /> : <>
-        <header className="storefront-header"><Link to="/" className="storefront-brand">JERSEY <span>FIT</span></Link><nav><Link to="/">Shop</Link><a href="#collections">Collections</a><Link to="/admin/login">Admin demo</Link></nav></header>
-        <Outlet />
-        <footer className="storefront-footer"><span>JERSEY FIT</span><span>Built for your team. Ready for the game.</span></footer>
-      </>}
+      <Outlet />
     </QueryClientProvider>
   );
 }

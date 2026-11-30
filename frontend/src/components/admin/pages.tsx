@@ -1275,16 +1275,35 @@ export function OrderDetailPage() {
     pdf.setFontSize(11);
     pdf.text(`Order ${order.id} · ${order.customerName}`, 15, 28);
     let y = 42;
-    for (const item of order.items) {
-      pdf.text(`${item.productName} · ${item.quantity} × ${item.size}`, 15, y);
+        for (const item of order.items) {
+      pdf.text(`${item.productName} · total ${item.quantity}`, 15, y);
       y += 7;
-      if (item.names?.length) {
-        pdf.text(`Names: ${item.names.join(", ")}`, 18, y);
+      if (item.sizeBreakdown && item.sizeBreakdown.length > 0) {
+        for (const s of item.sizeBreakdown) {
+          const namePart =
+            s.names && s.names.length
+              ? ` — ${s.names
+                  .map((n, idx) => `${n}${s.numbers?.[idx] ? ` (#${s.numbers[idx]})` : ""}`)
+                  .join(", ")}`
+              : "";
+          pdf.text(`${s.qty} × ${s.size}${namePart}`, 18, y);
+          y += 7;
+          if (y > 270) {
+            pdf.addPage();
+            y = 20;
+          }
+        }
+      } else {
+        pdf.text(`${item.quantity} × ${item.size}`, 18, y);
         y += 7;
-      }
-      if (item.numbers?.length) {
-        pdf.text(`Numbers: ${item.numbers.join(", ")}`, 18, y);
-        y += 7;
+        if (item.names?.length) {
+          pdf.text(`Names: ${item.names.join(", ")}`, 18, y);
+          y += 7;
+        }
+        if (item.numbers?.length) {
+          pdf.text(`Numbers: ${item.numbers.join(", ")}`, 18, y);
+          y += 7;
+        }
       }
       if (item.note) {
         pdf.text(`Note: ${item.note}`, 18, y);
@@ -1384,12 +1403,37 @@ export function OrderDetailPage() {
                           {item.printType ?? "Sublimation Print"}
                         </span>
                       </p>
-                      <p className="text-xs">
-                        Quantity / size{" "}
-                        <span className="float-right text-muted-foreground">
-                          {item.quantity} × {item.size}
-                        </span>
-                      </p>
+                                          <div className="text-xs sm:col-span-2">
+                        <p className="mb-1 font-medium">Quantity / size</p>
+                        {item.sizeBreakdown && item.sizeBreakdown.length > 0 ? (
+                          <ul className="space-y-1 text-muted-foreground">
+                            {item.sizeBreakdown.map((s) => (
+                              <li key={s.size}>
+                                <span className="font-semibold text-foreground">
+                                  {s.qty} × {s.size}
+                                </span>
+                                {s.names && s.names.length > 0 ? (
+                                  <span>
+                                    {" "}
+                                    —{" "}
+                                    {s.names
+                                      .map(
+                                        (n, idx) =>
+                                          `${n}${s.numbers?.[idx] ? ` (#${s.numbers[idx]})` : ""}`,
+                                      )
+                                      .join(", ")}
+                                  </span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="text-muted-foreground">
+                            {item.quantity} × {item.size}
+                          </span>
+                        )}
+                      </div>
+
                       <p className="text-xs">
                         Add-ons{" "}
                         <span className="float-right text-muted-foreground">
@@ -1402,13 +1446,13 @@ export function OrderDetailPage() {
                           {item.discountPct ?? 0}%
                         </span>
                       </p>
-                      {item.names && (
+                                           {!(item.sizeBreakdown && item.sizeBreakdown.length > 0) && item.names && (
                         <p className="text-xs sm:col-span-2">
                           Names{" "}
                           <span className="text-muted-foreground">{item.names.join(", ")}</span>
                         </p>
                       )}
-                      {item.numbers && (
+                      {!(item.sizeBreakdown && item.sizeBreakdown.length > 0) && item.numbers && (
                         <p className="text-xs sm:col-span-2">
                           Numbers{" "}
                           <span className="text-muted-foreground">{item.numbers.join(", ")}</span>

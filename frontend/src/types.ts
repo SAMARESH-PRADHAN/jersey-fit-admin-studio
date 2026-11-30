@@ -122,6 +122,12 @@ export interface OrderItem {
   numbers?: string[];
   note?: string;
   discountPct?: number;
+  sizeBreakdown?: {
+    size: string;
+    qty: number;
+    names?: string[];
+    numbers?: string[];
+  }[];
 }
 
 export interface Order {
