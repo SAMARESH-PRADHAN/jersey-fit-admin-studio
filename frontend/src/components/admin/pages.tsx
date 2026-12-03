@@ -46,6 +46,7 @@ import {
   Truck,
   Users,
   Wallet,
+  FileSpreadsheet,
 } from "lucide-react";
 import { useAdmin } from "@/store/admin";
 import { getCategories } from "@/lib/catalog";
@@ -104,6 +105,7 @@ import type {
   ProductFamily,
   ProductSection,
   ShowcaseCustomer,
+  OrderItem,
 } from "@/types";
 
 const COLORS = [
@@ -1242,7 +1244,49 @@ export function OrdersPage() {
     </>
   );
 }
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [head = "", body = ""] = dataUrl.split(",");
+  const mime = head.match(/data:([^;,]+)/)?.[1] ?? "application/octet-stream";
+  const raw = head.includes(";base64") ? atob(body) : decodeURIComponent(body);
+  return new Blob([Uint8Array.from(raw, (c) => c.charCodeAt(0))], { type: mime });
+}
 
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function saveAny(source: string, filename: string) {
+  if (source.startsWith("data:")) saveBlob(dataUrlToBlob(source), filename);
+  else window.open(source, "_blank", "noopener");
+}
+
+function imageExt(dataUrl: string) {
+  const m = dataUrl.match(/^data:image\/([a-z0-9+]+)/i)?.[1]?.toLowerCase() ?? "png";
+  return m === "jpeg" ? "jpg" : m === "svg+xml" ? "svg" : m;
+}
+
+const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+
+function buildRosterCsv(item: OrderItem): string {
+  const rows: Array<Array<string | number>> = [["No.", "Size", "Player Name", "Jersey Number"]];
+  let n = 1;
+  if (item.sizeBreakdown?.length) {
+    for (const s of item.sizeBreakdown) {
+      const count = Math.max(s.qty, s.names?.length ?? 0, s.numbers?.length ?? 0);
+      for (let i = 0; i < count; i++) rows.push([n++, s.size, s.names?.[i] ?? "", s.numbers?.[i] ?? ""]);
+    }
+  } else {
+    const count = Math.max(item.names?.length ?? 0, item.numbers?.length ?? 0);
+    for (let i = 0; i < count; i++) rows.push([n++, item.size, item.names?.[i] ?? "", item.numbers?.[i] ?? ""]);
+  }
+  // BOM + CRLF so Excel opens it as a normal table
+  return "\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+}
 export function OrderDetailPage() {
   const { orders, updateOrderStatus, setOrders, setPayments, payments } = useAdmin();
   const id = useLocation().pathname.split("/").at(-1);
@@ -1463,7 +1507,7 @@ export function OrderDetailPage() {
                           Note <span className="text-muted-foreground">{item.note}</span>
                         </p>
                       )}
-                      <p className="text-xs">
+                      {/* <p className="text-xs">
                         Customer logo / design{" "}
                         <span className="float-right">
                           {item.logoDataUrl ? (
@@ -1479,8 +1523,8 @@ export function OrderDetailPage() {
                             "—"
                           )}
                         </span>
-                      </p>
-                      <p className="text-xs">
+                      </p> */}
+                      {/* <p className="text-xs">
                         Roster file{" "}
                         <span className="float-right">
                           {item.rosterFile ? (
@@ -1499,7 +1543,73 @@ export function OrderDetailPage() {
                             <span title="No roster was uploaded">Unavailable</span>
                           )}
                         </span>
-                      </p>
+                      </p> */}
+                      <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+  {/* LOGO CARD */}
+  <div className="flex items-center gap-3 rounded-xl border border-admin-blue/25 bg-admin-blue/5 p-3">
+    <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40">
+      {item.logoDataUrl ? (
+        <img src={item.logoDataUrl} alt="Customer logo" className="size-full object-contain p-1" />
+      ) : (
+        <ImagePlus className="size-5 text-muted-foreground" />
+      )}
+    </div>
+    <div className="min-w-0 flex-1">
+      <p className="text-xs font-semibold">Customer logo / design</p>
+      <p className="text-[11px] text-muted-foreground">
+        {item.logoDataUrl ? "Ready for printing" : "No logo uploaded"}
+      </p>
+      <Button
+        size="sm"
+        className="mt-2 h-8"
+        disabled={!item.logoDataUrl}
+        onClick={() =>
+          saveAny(item.logoDataUrl ?? "", `${order.id}-logo.${imageExt(item.logoDataUrl ?? "")}`)
+        }
+      >
+        <Download className="size-3.5" /> Download logo
+      </Button>
+    </div>
+  </div>
+
+  {/* ROSTER CARD */}
+  <div className="flex items-center gap-3 rounded-xl border border-admin-lime/25 bg-admin-lime/5 p-3">
+    <div className="flex size-16 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
+      <FileSpreadsheet className="size-6 text-admin-lime" />
+    </div>
+    <div className="min-w-0 flex-1">
+      <p className="text-xs font-semibold">Team roster (names & numbers)</p>
+      <p className="truncate text-[11px] text-muted-foreground">
+        {item.rosterFile?.name ?? (item.names?.length || item.sizeBreakdown?.some((s) => s.names?.length) ? "Entered by customer" : "No roster provided")}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          className="h-8"
+          disabled={!(item.names?.length || item.sizeBreakdown?.some((s) => s.names?.length))}
+          onClick={() =>
+            saveBlob(
+              new Blob([buildRosterCsv(item)], { type: "text/csv;charset=utf-8" }),
+              `${order.id}-roster.csv`,
+            )
+          }
+        >
+          <Download className="size-3.5" /> Download CSV
+        </Button>
+        {item.rosterFile?.dataUrl ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8"
+            onClick={() => saveAny(item.rosterFile?.dataUrl ?? "", item.rosterFile?.name ?? "roster")}
+          >
+            Original file
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  </div>
+</div>
                     </div>
                   )}
                 </div>

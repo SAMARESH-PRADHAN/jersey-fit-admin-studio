@@ -4,6 +4,11 @@ import { db } from "../db/index.js";
 import { customers } from "../db/schema/customers.js";
 import { orderItems, orders } from "../db/schema/orders.js";
 import { payments } from "../db/schema/payments.js";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+
+const GOOGLE_JWKS = createRemoteJWKSet(
+  new URL("https://www.googleapis.com/oauth2/v3/certs"),
+);
 
 export class CustomerService {
   static async signup(data: { name: string; email: string; phone: string; password?: string; city?: string }) {
@@ -50,8 +55,15 @@ export class CustomerService {
       .where(eq(customers.email, cleanEmail))
       .limit(1);
 
-    if (!cust) {
+        if (!cust) {
       throw new Error("No account found with this email.");
+    }
+
+    if (!cust.passwordHash) {
+      throw new Error("This account uses Google sign-in. Please use 'Continue with Google'.");
+    }
+    if (!password || !(await bcrypt.compare(password, cust.passwordHash))) {
+      throw new Error("Incorrect password.");
     }
 
     if (cust.passwordHash && password) {
@@ -157,6 +169,47 @@ export class CustomerService {
       avg: ownOrders.length > 0 ? Math.round(spend / ownOrders.length) : 0,
       orders: enrichedOrders,
     };
+  }
+
+    static async googleLogin(credential: string) {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) throw new Error("Google login is not configured on the server.");
+    if (!credential) throw new Error("Missing Google credential.");
+
+    let payload;
+    try {
+      ({ payload } = await jwtVerify(credential, GOOGLE_JWKS, {
+        issuer: ["https://accounts.google.com", "accounts.google.com"],
+        audience: clientId,
+      }));
+    } catch {
+      throw new Error("Google sign-in could not be verified. Please try again.");
+    }
+
+    if (!payload.email || payload.email_verified !== true) {
+      throw new Error("Your Google email is not verified.");
+    }
+
+    const email = String(payload.email).toLowerCase().trim();
+    const name = String(payload.name ?? email.split("@")[0]);
+
+    const [existing] = await db
+      .select()
+      .from(customers)
+      .where(eq(customers.email, email))
+      .limit(1);
+
+    if (existing) {
+      return { id: existing.id, name: existing.name, email: existing.email, phone: existing.phone };
+    }
+
+    const id = `usr_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    const [created] = await db
+      .insert(customers)
+      .values({ id, name, email, phone: "", city: "Mumbai", passwordHash: null, joinedAt: new Date() })
+      .returning();
+
+    return { id: created.id, name: created.name, email: created.email, phone: created.phone };
   }
 }
 

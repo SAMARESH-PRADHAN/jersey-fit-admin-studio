@@ -74,7 +74,13 @@ export class ApiHandler {
 
       case "storefront.createOrder":
         return await OrderService.createOrder(params);
-
+case "storefront.payBalance": {
+  // Optional: verify the order belongs to this customer
+  // (email / userId from params or auth token)
+  if (!params?.orderId) throw new Error("orderId is required");
+  const ord = await OrderService.markBalancePaid(params.orderId);
+  return { order: ord, success: true };
+}
       case "storefront.getCustomerOrders":
         return await OrderService.getCustomerOrders(params.email || params.userId);
 
@@ -95,7 +101,8 @@ export class ApiHandler {
 
       case "storefront.login":
         return await CustomerService.login(params.email, params.password);
-
+      case "storefront.googleLogin":
+        return await CustomerService.googleLogin(params.credential);
       // --- Auth ---
       case "auth.login": {
         const res = await AuthService.login(params.email, params.password);
