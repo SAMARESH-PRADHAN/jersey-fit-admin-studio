@@ -224,38 +224,94 @@ export class OrderService {
     });
   }
 
+  // static async markBalancePaid(orderId: string) {
+  //   const [order] = await db
+  //     .select()
+  //     .from(orders)
+  //     .where(eq(orders.id, orderId))
+  //     .limit(1);
+
+  //   if (!order) {
+  //     throw new Error(`Order not found: ${orderId}`);
+  //   }
+  //   if (order.balancePaid <= 0) {
+  //     throw new Error(`Order ${orderId} has no pending balance.`);
+  //   }
+
+  //   const now = new Date();
+  //   const remaining = order.balancePaid;
+
+  //   return await db.transaction(async (tx) => {
+  //     // 1. Update order
+  //     const [updatedOrder] = await tx
+  //       .update(orders)
+  //       .set({
+  //         amountPaid: order.total,
+  //         balancePaid: 0,
+  //         updatedAt: now,
+  //       })
+  //       .where(eq(orders.id, orderId))
+  //       .returning();
+
+  //     return updatedOrder;
+  //   });
+  // }
+
   static async markBalancePaid(orderId: string) {
-    const [order] = await db
-      .select()
-      .from(orders)
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+
+  if (!order) throw new Error(`Order not found: ${orderId}`);
+  if (order.balancePaid <= 0) {
+    throw new Error(`Order ${orderId} has no pending balance.`);
+  }
+
+  const now = new Date();
+  const remaining = order.balancePaid;
+
+  return await db.transaction(async (tx) => {
+    const [updatedOrder] = await tx
+      .update(orders)
+      .set({
+        amountPaid: order.total,
+        balancePaid: 0,
+        updatedAt: now,
+      })
       .where(eq(orders.id, orderId))
+      .returning();
+
+    // Mark existing BAL-* payment as Collected (or insert if missing)
+    const balId = `BAL-${orderId}`;
+    const [existingBal] = await tx
+      .select()
+      .from(payments)
+      .where(eq(payments.id, balId))
       .limit(1);
 
-    if (!order) {
-      throw new Error(`Order not found: ${orderId}`);
+    if (existingBal) {
+      await tx
+        .update(payments)
+        .set({ status: "Collected", date: now, amount: remaining })
+        .where(eq(payments.id, balId));
+    } else {
+      await tx.insert(payments).values({
+        id: balId,
+        orderId,
+        customerName: order.customerName,
+        method: order.paymentMethod,
+        mode: order.payMode,
+        amount: remaining,
+        date: now,
+        status: "Collected",
+      });
     }
-    if (order.balancePaid <= 0) {
-      throw new Error(`Order ${orderId} has no pending balance.`);
-    }
 
-    const now = new Date();
-    const remaining = order.balancePaid;
-
-    return await db.transaction(async (tx) => {
-      // 1. Update order
-      const [updatedOrder] = await tx
-        .update(orders)
-        .set({
-          amountPaid: order.total,
-          balancePaid: 0,
-          updatedAt: now,
-        })
-        .where(eq(orders.id, orderId))
-        .returning();
-
-      return updatedOrder;
-    });
-  }
+    return updatedOrder;
+  });
+}
 
   static async getCustomerOrders(emailOrUserId: string) {
     const clean = emailOrUserId.toLowerCase().trim();

@@ -9,6 +9,9 @@ import { Switch } from "@/components/ui/switch";
 import { FamilyBadge, PageHeader } from "@/components/admin/shared";
 import type { DiscountTier, PricingConfig, ProductFamily, RuleOverrides } from "@/types";
 import { callBackendApi } from "@/lib/api-client";
+import { useRef } from "react"; // add useRef to your existing react import
+import { cn } from "@/lib/utils";
+
 
 type RuleKind = "discounts" | "moq" | "print-settings";
 type Target = { category: string; subcategory?: string };
@@ -26,10 +29,22 @@ const defaultDescriptions = {
 };
 
 export function RuleEditor({ kind }: { kind: RuleKind }) {
-  const { categories, settings, setSettings } = useAdmin();
-  const [target, setTarget] = useState<Target>(() => ({
-    category: categories[0]?.slug ?? "custom-team-jersey",
-  }));
+const { categories, settings, setSettings } = useAdmin();
+const editorRef = useRef<HTMLDivElement>(null);
+
+// A category is usable only if this page applies to its family.
+// Discounts and Print settings are customisable-only; MOQ applies to both.
+const isApplicable = (family: ProductFamily) => kind === "moq" || family === "customisable";
+const disabledReason =
+  kind === "discounts"
+    ? "Readymade products have no discounts"
+    : "Readymade products have no print customisation";
+      const [target, setTarget] = useState<Target>(() => ({
+  category:
+    categories.find((c) => kind === "moq" || c.family === "customisable")?.slug ??
+    categories[0]?.slug ??
+    "custom-team-jersey",
+}));
   const selectedCategory =
     categories.find((category) => category.slug === target.category) ?? categories[0];
   const family: ProductFamily = selectedCategory?.family ?? "customisable";
@@ -164,7 +179,7 @@ export function RuleEditor({ kind }: { kind: RuleKind }) {
           <CardHeader>
             <CardTitle className="text-sm">Category tree</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2">
+          {/* <CardContent className="space-y-2">
             {categories.map((category) => (
               <div key={category.slug}>
                 <button
@@ -187,10 +202,63 @@ export function RuleEditor({ kind }: { kind: RuleKind }) {
                 ))}
               </div>
             ))}
-          </CardContent>
+          </CardContent> */}
+          <CardContent className="space-y-2">
+  {categories.map((category) => {
+    const enabled = isApplicable(category.family);
+    const catActive = target.category === category.slug && !target.subcategory;
+    return (
+      <div key={category.slug}>
+        <button
+          type="button"
+          disabled={!enabled}
+          aria-current={catActive ? "true" : undefined}
+          title={enabled ? undefined : disabledReason}
+          onClick={() => setTarget({ category: category.slug })}
+          className={cn(
+            "flex w-full items-center justify-between rounded-lg border-l-4 px-3 py-2 text-left text-xs transition-all",
+            catActive
+              ? "border-admin-blue bg-admin-blue text-primary-foreground shadow-admin-glow"
+              : enabled
+                ? "border-transparent text-muted-foreground hover:bg-muted"
+                : "cursor-not-allowed border-transparent opacity-40",
+          )}
+        >
+          <span className="truncate font-medium">{category.label}</span>
+          <FamilyBadge family={category.family} />
+        </button>
+
+        {category.subcategories.map((sub) => {
+          const subActive = target.category === category.slug && target.subcategory === sub.slug;
+          return (
+            <button
+              type="button"
+              key={sub.slug}
+              disabled={!enabled}
+              aria-current={subActive ? "true" : undefined}
+              title={enabled ? undefined : disabledReason}
+              onClick={() => setTarget({ category: category.slug, subcategory: sub.slug })}
+              className={cn(
+                "ml-3 mt-1 flex w-[calc(100%-0.75rem)] items-center rounded-lg border-l-4 px-3 py-2 text-left text-xs transition-all",
+                subActive
+                  ? "border-admin-orange bg-admin-orange/15 font-semibold text-admin-orange"
+                  : enabled
+                    ? "border-transparent text-muted-foreground hover:bg-muted"
+                    : "cursor-not-allowed border-transparent opacity-40",
+              )}
+            >
+              <span className="truncate">↳ {sub.label}</span>
+              {subActive && <span className="ml-auto size-1.5 rounded-full bg-current" />}
+            </button>
+          );
+        })}
+      </div>
+    );
+  })}
+</CardContent>
         </Card>
 
-        <Card className="admin-panel">
+        <Card className="admin-panel" ref={editorRef}>
           <CardHeader>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
