@@ -1086,7 +1086,7 @@ export function ImageUpload({
   multiple?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
-  const addFiles = async (files: FileList | null) => {
+    const addFiles = async (files: FileList | null) => {
     if (!files) return;
     const accepted: string[] = [];
     setUploading(true);
@@ -1098,37 +1098,29 @@ export function ImageUpload({
           continue;
         }
 
-        // Try uploading to S3 via backend presigned URL
+        // 1. Compress + auto-enhance on canvas (1200px WebP, crisp quality, ~40-90 KB)
+        const optimizedDataUrl = await compressImage(file);
+        if (!optimizedDataUrl) continue;
+
+        // 2. Upload directly to S3 Object Storage via backend (no CORS issues, no Base64 in DB)
         try {
           const { callBackendApi } = await import("@/lib/api-client");
-          const presigned = await callBackendApi<{
-            uploadUrl: string;
-            fileUrl: string;
-            key: string;
-          }>("storage.getPresignedUploadUrl", {
-            filename: file.name,
-            contentType: file.type || "image/jpeg",
-            folder: "products",
-            isPublic: true,
-          });
-
-          if (presigned?.uploadUrl) {
-            const putRes = await fetch(presigned.uploadUrl, {
-              method: "PUT",
-              headers: { "Content-Type": file.type || "image/jpeg" },
-              body: file,
-            });
-            if (putRes.ok) {
-              accepted.push(presigned.fileUrl);
-              continue;
-            }
+          const uploaded = await callBackendApi<{ fileUrl: string; key: string }>(
+            "storage.uploadBase64",
+            {
+              dataUrl: optimizedDataUrl,
+              fileName: file.name,
+              type: "product_image",
+            },
+          );
+          if (uploaded?.fileUrl) {
+            accepted.push(uploaded.fileUrl);
+            continue;
           }
-        } catch {
-          // Fall back to compressed local data URL if S3 is unavailable or offline
+        } catch (err: any) {
+          toast.error(err?.message || "Object storage upload failed");
+          continue;
         }
-
-        const image = await compressImage(file);
-        if (image) accepted.push(image);
       }
     } finally {
       setUploading(false);
@@ -1191,20 +1183,31 @@ async function compressImage(file: File): Promise<string | null> {
     toast.error("Choose an image file");
     return null;
   }
-  const source = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Image could not be read"));
-    img.src = URL.createObjectURL(file);
-  });
-  const scale = Math.min(1, 900 / Math.max(source.width, source.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(source.width * scale));
-  canvas.height = Math.max(1, Math.round(source.height * scale));
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.8);
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const source = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Image could not be read"));
+      img.src = objectUrl;
+    });
+    const maxDim = 1200;
+    const scale = Math.min(1, maxDim / Math.max(source.width, source.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(source.width * scale));
+    canvas.height = Math.max(1, Math.round(source.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    // Subtle auto-enhance so compressed product photos remain crisp and vibrant
+    context.filter = "contrast(1.04) saturate(1.05)";
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    const webp = canvas.toDataURL("image/webp", 0.84);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.84);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export function ShowcaseEditor({

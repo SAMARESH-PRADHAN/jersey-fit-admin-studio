@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import {
   CUSTOM_DESIGN_OPTIONS,
   DEFAULT_DISCOUNT_TIERS,
@@ -249,75 +250,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const loadOrSeed = useCallback(async () => {
     const productData = readStored(KEYS.products, [] as Product[]);
-    let categoryData = readStored(KEYS.categories, [] as CategoryRegistryItem[]);
+     const categoryData = readStored(KEYS.categories, [] as CategoryRegistryItem[]);
     const customerData = readStored(KEYS.customers, [] as Customer[]);
     const orderData = readStored(KEYS.orders, [] as Order[]);
     const paymentData = readStored(KEYS.payments, [] as Payment[]);
     const couponData = readStored(KEYS.coupons, [] as Coupon[]);
-    let settingsData = readStored(KEYS.settings, DEFAULT_SETTINGS);
+    const settingsData = readStored(KEYS.settings, DEFAULT_SETTINGS);
     const showcaseData = readStored(KEYS.showcase, [] as ShowcaseCustomer[]);
-    let designData = readStored(KEYS.customDesignOptions, [] as CustomDesignOption[]);
+    const designData = readStored(KEYS.customDesignOptions, [] as CustomDesignOption[]);
     const reviewData = readStored(KEYS.reviews, [] as ProductReview[]);
-
-    // 1) categories from DB — trust DB even when empty
-    try {
-      const cats = await callBackendApi<CategoryRegistryItem[]>("storefront.listCategories");
-      if (Array.isArray(cats)) {
-        categoryData = cats;
-        writeStored(KEYS.categories, cats);
-      }
-    } catch {
-      // offline: keep whatever was in localStorage only as temporary cache
-    }
-    // Custom design options from DB
-    // Custom design options from DB
-try {
-  const designs = await callBackendApi<any[]>("storefront.listCustomDesignOptions");
-  if (Array.isArray(designs)) {
-    designData = designs.map((d) => ({
-      id: d.id,
-      name: d.name,
-      price: Number(d.price),
-      description: d.description ?? "",
-    }));
-    writeStored(KEYS.customDesignOptions, designData);
-  }
-} catch {
-  /* offline: keep localStorage */
-}
-    // 2) saved discount / MOQ / print rules from the database
-    try {
-      const rules = await callBackendApi<any[]>("admin.rules.list");
-      const categoryRules: AdminSettings["categoryRules"] = {};
-      const subcategoryRules: AdminSettings["subcategoryRules"] = {};
-      for (const r of rules) {
-        const {
-          discountTiers,
-          moq,
-          maxQty,
-          printTypes,
-          printChargesByType,
-          printDescriptionsByType,
-        } = r;
-        const overrides = Object.fromEntries(
-          Object.entries({
-            discountTiers,
-            moq,
-            maxQty,
-            printTypes,
-            printChargesByType,
-            printDescriptionsByType,
-          }).filter(([, v]) => v !== null && v !== undefined),
-        );
-        if (r.scope === "category") categoryRules[r.categorySlug] = overrides;
-        if (r.scope === "subcategory")
-          subcategoryRules[`${r.categorySlug}:${r.subcategorySlug}`] = overrides;
-      }
-      settingsData = { ...settingsData, categoryRules, subcategoryRules };
-    } catch {
-      /* not logged in or backend offline */
-    }
-
     const normalizedProducts = productData
       .filter((product) => product.section !== "Custom Your Design")
       .map((product) => ({
@@ -329,7 +270,7 @@ try {
       }));
 
     setProductsState(normalizedProducts);
-   
+
     setCategoriesState(categoryData);
     setCustomersState(customerData);
     setOrdersState(orderData);
@@ -341,8 +282,10 @@ try {
     setReviewsState(reviewData);
     setReady(true);
   }, []);
-  const syncLive = useCallback(async () => {
-    // Do not call admin APIs without a session token
+    const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const scopeSyncedAt = useRef<Record<string, number>>({});
+
+  const syncPage = useCallback(async (path: string, force = false) => {
     let token: string | undefined;
     try {
       const sessionStr =
@@ -351,90 +294,215 @@ try {
     } catch {
       token = undefined;
     }
-    if (!token) return;
+    if (!token || path === "/admin/login") return;
 
-    const [o, c, p, cp, pr, rv, sc] = await Promise.allSettled([
-      callBackendApi<any>("admin.orders.list", { pageSize: 1000 }),
-      callBackendApi<Customer[]>("admin.customers.list"),
-      callBackendApi<Payment[]>("admin.payments.list"),
-      callBackendApi<Coupon[]>("admin.coupons.list"),
-      callBackendApi<any>("admin.products.list", { pageSize: 1000 }),
-      callBackendApi<ProductReview[]>("storefront.listProductReviews"),
-      callBackendApi<any[]>("storefront.listShowcase"),
-    ]);
-    if (sc.status === "fulfilled" && Array.isArray(sc.value)) {
-      const mapped: ShowcaseCustomer[] = sc.value.map((s) => ({
-        id: s.id,
-        name: s.name,
-        location: s.location,
-        description: s.description,
-        image: s.image,
-        ...(s.category ? { category: s.category } : {}),
-        ...(s.subCategory ? { subCategory: s.subCategory } : {}),
-        ...(s.productId ? { productId: s.productId } : {}),
-      }));
-      setShowcaseState(mapped); // *State setter on purpose, so it doesn't re-send creates
-      writeStored(KEYS.showcase, mapped);
-    }
-    if (o.status === "fulfilled" && Array.isArray(o.value?.orders)) {
-      const mapped = o.value.orders.map(mapOrder);
-      setOrdersState(mapped);
-      writeStored(KEYS.orders, mapped);
-    }
-    if (c.status === "fulfilled" && Array.isArray(c.value)) {
-      setCustomersState(c.value);
-      writeStored(KEYS.customers, c.value);
-    }
-    if (p.status === "fulfilled" && Array.isArray(p.value)) {
-      setPaymentsState(p.value);
-      writeStored(KEYS.payments, p.value);
-    }
-    if (cp.status === "fulfilled" && Array.isArray(cp.value)) {
-      setCouponsState(cp.value);
-      writeStored(KEYS.coupons, cp.value);
-    }
-    if (pr.status === "fulfilled" && Array.isArray(pr.value?.products)) {
-      // use the *State setter on purpose: setProducts would re-send create/update calls
-      setProductsState(pr.value.products);
-      writeStored(KEYS.products, pr.value.products);
-    }
-    if (rv.status === "fulfilled" && Array.isArray(rv.value)) {
-      setReviewsState(rv.value);
-      writeStored(KEYS.reviews, rv.value);
+    const TTL = 2 * 60 * 1000; // 2 minutes per resource in localStorage
+    const isStale = (scope: string) => {
+      if (force) return true;
+      const mem = scopeSyncedAt.current[scope] ?? 0;
+      const ls = readStored<number>(`jf_admin_sync_${scope}`, 0);
+      return Date.now() - Math.max(mem, ls) > TTL;
+    };
+    const markSynced = (scope: string) => {
+      const now = Date.now();
+      scopeSyncedAt.current[scope] = now;
+      writeStored(`jf_admin_sync_${scope}`, now);
+    };
+
+    const need = new Set<string>();
+    if (path === "/admin" || path === "/admin/" || path.startsWith("/admin/analytics")) {
+      need.add("orders");
+      need.add("customers");
+      need.add("products");
+      need.add("payments");
+    } else if (path.startsWith("/admin/products")) {
+      need.add("products");
+      need.add("categories");
+    } else if (path.startsWith("/admin/orders") || path.startsWith("/admin/order-status")) {
+      need.add("orders");
+    } else if (path.startsWith("/admin/customers")) {
+      need.add("customers");
+      need.add("orders");
+    } else if (path.startsWith("/admin/payments")) {
+      need.add("payments");
+      need.add("orders");
+    } else if (path.startsWith("/admin/coupons")) {
+      need.add("coupons");
+    } else if (
+      path.startsWith("/admin/discounts") ||
+      path.startsWith("/admin/moq") ||
+      path.startsWith("/admin/print-settings")
+    ) {
+      need.add("rules");
+      need.add("categories");
+    } else if (path.startsWith("/admin/custom-design")) {
+      need.add("customDesign");
+    } else if (path.startsWith("/admin/our-customers")) {
+      need.add("showcase");
+      need.add("categories");
+      need.add("products");
+    } else if (path.startsWith("/admin/reviews")) {
+      need.add("reviews");
+    } else if (path.startsWith("/admin/categories")) {
+      need.add("categories");
+      need.add("products");
     }
 
-    try {
-  const designs = await callBackendApi<any[]>("storefront.listCustomDesignOptions");
-  if (Array.isArray(designs)) {
-    const normalized = designs.map((d) => ({
-      id: d.id,
-      name: d.name,
-      price: Number(d.price),
-      description: d.description ?? "",
-    }));
-    setCustomDesignOptionsState(normalized);
-    writeStored(KEYS.customDesignOptions, normalized);
-  }
-} catch {
-  /* ignore */
-}
+    const tasks: Promise<void>[] = [];
+
+    if (need.has("categories") && isStale("categories")) {
+      tasks.push(
+        callBackendApi<CategoryRegistryItem[]>("storefront.listCategories").then((cats) => {
+          if (Array.isArray(cats)) {
+            setCategoriesState(cats);
+            writeStored(KEYS.categories, cats);
+            markSynced("categories");
+          }
+        }),
+      );
+    }
+    if (need.has("products") && isStale("products")) {
+      tasks.push(
+        callBackendApi<any>("admin.products.list", { pageSize: 1000 }).then((pr) => {
+          if (Array.isArray(pr?.products)) {
+            setProductsState(pr.products);
+            writeStored(KEYS.products, pr.products);
+            markSynced("products");
+          }
+        }),
+      );
+    }
+    if (need.has("orders") && isStale("orders")) {
+      tasks.push(
+        callBackendApi<any>("admin.orders.list", { pageSize: 1000 }).then((o) => {
+          if (Array.isArray(o?.orders)) {
+            const mapped = o.orders.map(mapOrder);
+            setOrdersState(mapped);
+            writeStored(KEYS.orders, mapped);
+            markSynced("orders");
+          }
+        }),
+      );
+    }
+    if (need.has("customers") && isStale("customers")) {
+      tasks.push(
+        callBackendApi<Customer[]>("admin.customers.list").then((c) => {
+          if (Array.isArray(c)) {
+            setCustomersState(c);
+            writeStored(KEYS.customers, c);
+            markSynced("customers");
+          }
+        }),
+      );
+    }
+    if (need.has("payments") && isStale("payments")) {
+      tasks.push(
+        callBackendApi<Payment[]>("admin.payments.list").then((p) => {
+          if (Array.isArray(p)) {
+            setPaymentsState(p);
+            writeStored(KEYS.payments, p);
+            markSynced("payments");
+          }
+        }),
+      );
+    }
+    if (need.has("coupons") && isStale("coupons")) {
+      tasks.push(
+        callBackendApi<Coupon[]>("admin.coupons.list").then((cp) => {
+          if (Array.isArray(cp)) {
+            setCouponsState(cp);
+            writeStored(KEYS.coupons, cp);
+            markSynced("coupons");
+          }
+        }),
+      );
+    }
+    if (need.has("rules") && isStale("rules")) {
+      tasks.push(
+        callBackendApi<any[]>("admin.rules.list").then((rules) => {
+          const categoryRules: AdminSettings["categoryRules"] = {};
+          const subcategoryRules: AdminSettings["subcategoryRules"] = {};
+          for (const r of rules) {
+            const overrides = Object.fromEntries(
+              Object.entries({
+                discountTiers: r.discountTiers,
+                moq: r.moq,
+                maxQty: r.maxQty,
+                printTypes: r.printTypes,
+                printChargesByType: r.printChargesByType,
+                printDescriptionsByType: r.printDescriptionsByType,
+              }).filter(([, v]) => v !== null && v !== undefined),
+            );
+            if (r.scope === "category") categoryRules[r.categorySlug] = overrides;
+            if (r.scope === "subcategory")
+              subcategoryRules[`${r.categorySlug}:${r.subcategorySlug}`] = overrides;
+          }
+          setSettingsState((prev) => {
+            const next = { ...prev, categoryRules, subcategoryRules };
+            writeStored(KEYS.settings, next);
+            return next;
+          });
+          markSynced("rules");
+        }),
+      );
+    }
+    if (need.has("customDesign") && isStale("customDesign")) {
+      tasks.push(
+        callBackendApi<any[]>("storefront.listCustomDesignOptions").then((designs) => {
+          if (Array.isArray(designs)) {
+            const normalized = designs.map((d) => ({
+              id: d.id,
+              name: d.name,
+              price: Number(d.price),
+              description: d.description ?? "",
+            }));
+            setCustomDesignOptionsState(normalized);
+            writeStored(KEYS.customDesignOptions, normalized);
+            markSynced("customDesign");
+          }
+        }),
+      );
+    }
+    if (need.has("showcase") && isStale("showcase")) {
+      tasks.push(
+        callBackendApi<any[]>("storefront.listShowcase").then((sc) => {
+          if (Array.isArray(sc)) {
+            const mapped: ShowcaseCustomer[] = sc.map((s) => ({
+              id: s.id,
+              name: s.name,
+              location: s.location,
+              description: s.description,
+              image: s.image,
+              ...(s.category ? { category: s.category } : {}),
+              ...(s.subCategory ? { subCategory: s.subCategory } : {}),
+              ...(s.productId ? { productId: s.productId } : {}),
+            }));
+            setShowcaseState(mapped);
+            writeStored(KEYS.showcase, mapped);
+            markSynced("showcase");
+          }
+        }),
+      );
+    }
+    if (need.has("reviews") && isStale("reviews")) {
+      tasks.push(
+        callBackendApi<ProductReview[]>("storefront.listProductReviews").then((rv) => {
+          if (Array.isArray(rv)) {
+            setReviewsState(rv);
+            writeStored(KEYS.reviews, rv);
+            markSynced("reviews");
+          }
+        }),
+      );
+    }
+
+    await Promise.allSettled(tasks);
   }, []);
+
   useEffect(() => {
     if (!ready) return;
-
-    let token: string | undefined;
-    try {
-      const sessionStr = window.localStorage.getItem("jf_admin_session");
-      token = sessionStr ? JSON.parse(sessionStr)?.token : undefined;
-    } catch {
-      token = undefined;
-    }
-    if (!token) return;
-
-    void syncLive();
-        const t = setInterval(() => void syncLive(), 60000);
-    return () => clearInterval(t);
-  }, [ready, syncLive]);
+    void syncPage(pathname);
+  }, [ready, pathname, syncPage]);
 
   useEffect(() => {
     void loadOrSeed();
@@ -451,7 +519,7 @@ try {
       // 1. Check for deletions
       const currentIds = new Set(data.map((p) => p.id));
       const deleted = current.filter((p) => !currentIds.has(p.id));
-          if (deleted.length > 0) {
+      if (deleted.length > 0) {
         if (deleted.length === 1 && deleted[0]) {
           void callBackendApi("admin.products.delete", { id: deleted[0].id }).catch((e) =>
             toast.error(`Delete failed: ${e.message}`),

@@ -7,7 +7,7 @@ dotenv.config();
 
 import { ApiHandler } from "./api/handler.js";
 import { db } from "./db/index.js";
-import { s3Client } from "./services/storage.js";
+import { s3Client, StorageService } from "./services/storage.js";
 import { HeadBucketCommand } from "@aws-sdk/client-s3";
 import { sql } from "drizzle-orm";
 
@@ -61,6 +61,34 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+    // Cached S3 media proxy (serves product & custom design images without exposing S3 bucket or CORS)
+  if (req.method === "GET" && req.url?.startsWith("/api/media/")) {
+    try {
+      const key = decodeURIComponent(req.url.slice("/api/media/".length).split("?")[0] || "");
+      if (!key || key.includes("..")) {
+        res.writeHead(400);
+        res.end("Invalid media key");
+        return;
+      }
+      const obj = await StorageService.getObject(key);
+      const bytes = await obj.Body?.transformToByteArray();
+      if (!bytes) {
+        res.writeHead(404);
+        res.end("Not found");
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": obj.ContentType || "image/webp",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      });
+      res.end(Buffer.from(bytes));
+    } catch {
+      res.writeHead(404);
+      res.end("Media not found");
+    }
+    return;
+  }
+  
   // Master RPC Dispatcher Endpoint
   if (req.method === "POST" && req.url === "/api/rpc") {
     let body = "";
