@@ -35,9 +35,11 @@ async function checkBucketConnection(): Promise<boolean> {
 
 const server = http.createServer(async (req, res) => {
   // CORS Headers
+  // CORS & Cross-Origin Image Headers
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 
   if (req.method === "OPTIONS") {
     res.writeHead(204);
@@ -88,7 +90,7 @@ const server = http.createServer(async (req, res) => {
     }
     return;
   }
-  
+
   // Master RPC Dispatcher Endpoint
   if (req.method === "POST" && req.url === "/api/rpc") {
     let body = "";
