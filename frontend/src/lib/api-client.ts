@@ -14,6 +14,23 @@ const API_BASE_URL =
          : ""))
     : "http://localhost:3001";
 
+    let activeDbRequests = 0;
+const dbListeners = new Set<(busy: boolean) => void>();
+
+export function subscribeDbActivity(fn: (busy: boolean) => void) {
+  dbListeners.add(fn);
+  fn(activeDbRequests > 0);
+  return () => {
+    dbListeners.delete(fn);
+  };
+}
+
+function setDbActive(delta: number) {
+  activeDbRequests = Math.max(0, activeDbRequests + delta);
+  const busy = activeDbRequests > 0;
+  dbListeners.forEach((fn) => fn(busy));
+}
+
 export async function callBackendApi<T = any>(
   action: string,
   params?: any,
@@ -33,19 +50,24 @@ export async function callBackendApi<T = any>(
     }
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/rpc`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-    },
-    body: JSON.stringify({ action, params }),
-  });
+   setDbActive(1);
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/rpc`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify({ action, params }),
+    });
 
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({ message: "Unknown server error" }));
-    throw new Error(errorBody.message || `Request failed with status ${response.status}`);
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({ message: "Unknown server error" }));
+      throw new Error(errorBody.message || `Request failed with status ${response.status}`);
+    }
+
+    return (await response.json()) as T;
+  } finally {
+    setDbActive(-1);
   }
-
-  return (await response.json()) as T;
 }

@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { customers } from "../db/schema/customers.js";
 import {
@@ -289,9 +289,26 @@ export class OrderService {
       .where(sql`LOWER(${orders.customerEmail}) = ${clean} OR ${orders.userId} = ${emailOrUserId}`)
       .orderBy(desc(orders.createdAt));
 
-    const allItems = await db.select().from(orderItems);
-    const allHistory = await db.select().from(orderStatusHistory);
-const allImages = await db.select().from(productImages);
+       if (customerOrders.length === 0) return [];
+
+    const orderIds = customerOrders.map((o) => o.id);
+    const allItems = await db
+      .select()
+      .from(orderItems)
+      .where(inArray(orderItems.orderId, orderIds));
+
+    const allHistory = await db
+      .select()
+      .from(orderStatusHistory)
+      .where(inArray(orderStatusHistory.orderId, orderIds));
+
+    const productIds = Array.from(
+      new Set(allItems.map((i) => i.productId).filter((id): id is string => Boolean(id))),
+    );
+    const allImages =
+      productIds.length > 0
+        ? await db.select().from(productImages).where(inArray(productImages.productId, productIds))
+        : [];
 const imageByProduct = new Map<string, string>();
 for (const img of allImages.sort((a, b) => a.sortOrder - b.sortOrder)) {
   if (!imageByProduct.has(img.productId)) imageByProduct.set(img.productId, img.url);
@@ -330,9 +347,19 @@ for (const img of allImages.sort((a, b) => a.sortOrder - b.sortOrder)) {
     const pageSize = filter?.pageSize ?? 8;
     const offset = (page - 1) * pageSize;
 
-    const allOrders = await db.select().from(orders).orderBy(desc(orders.createdAt));
-    const allItems = await db.select().from(orderItems);
-    const allHistory = await db.select().from(orderStatusHistory);
+       const allOrders = await db.select().from(orders).orderBy(desc(orders.createdAt));
+    if (allOrders.length === 0) {
+      return { orders: [], total: 0, page, pageSize, totalPages: 0 };
+    }
+    const orderIds = allOrders.map((o) => o.id);
+    const allItems = await db
+      .select()
+      .from(orderItems)
+      .where(inArray(orderItems.orderId, orderIds));
+    const allHistory = await db
+      .select()
+      .from(orderStatusHistory)
+      .where(inArray(orderStatusHistory.orderId, orderIds));
 
     const itemsMap = new Map<string, typeof allItems>();
     for (const item of allItems) {

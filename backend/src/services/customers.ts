@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { db } from "../db/index.js";
 import { customers } from "../db/schema/customers.js";
@@ -148,7 +148,11 @@ export class CustomerService {
       .where(eq(orders.userId, id))
       .orderBy(desc(orders.createdAt));
 
-    const allItems = await db.select().from(orderItems);
+    const ownOrderIds = ownOrders.map((o) => o.id);
+    const allItems =
+      ownOrderIds.length > 0
+        ? await db.select().from(orderItems).where(inArray(orderItems.orderId, ownOrderIds))
+        : [];
     const itemsMap = new Map<string, typeof allItems>();
     for (const item of allItems) {
       if (!itemsMap.has(item.orderId)) itemsMap.set(item.orderId, []);

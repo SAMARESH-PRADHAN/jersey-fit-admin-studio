@@ -425,8 +425,12 @@ case "storefront.payBalance": {
       }
 
       // --- Storage ---
+           // --- Storage ---
       case "storage.getPresignedUploadUrl":
         return await StorageService.getPresignedUploadUrl(params);
+
+      case "storage.uploadBase64":
+        return await StorageService.uploadBase64Image(params);
 
       case "storage.getPresignedDownloadUrl":
         requireAdmin();
