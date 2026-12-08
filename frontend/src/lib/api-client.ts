@@ -5,16 +5,29 @@
 
 // Backend API base URL
 // When running in development, backend is on port 3001
-const API_BASE_URL =
+export const API_BASE_URL =
   typeof window !== "undefined"
     ? ((window as any).__JF_API_URL__ ||
        (import.meta as any).env?.VITE_API_URL ||
        (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
          ? `${window.location.protocol}//${window.location.hostname}:3001`
          : ""))
-    : "http://localhost:3001";
+        : (process.env["VITE_API_URL"] || "http://localhost:3001");
 
-    let activeDbRequests = 0;
+export function resolveMediaUrl(url?: string | null): string {
+  if (!url) return "";
+  const trimmed = url.trim();
+  if (trimmed.startsWith("/api/media/")) {
+    return `${API_BASE_URL}${trimmed}`;
+  }
+  const localMatch = /^https?:\/\/(?:localhost|127\.0\.0\.1):3001(\/api\/media\/.+)$/.exec(trimmed);
+  if (localMatch && API_BASE_URL) {
+    return `${API_BASE_URL}${localMatch[1]}`;
+  }
+  return trimmed;
+}
+
+let activeDbRequests = 0;
 const dbListeners = new Set<(busy: boolean) => void>();
 
 export function subscribeDbActivity(fn: (busy: boolean) => void) {
@@ -50,7 +63,7 @@ export async function callBackendApi<T = any>(
     }
   }
 
-   setDbActive(1);
+  setDbActive(1);
   try {
     const response = await fetch(`${API_BASE_URL}/api/rpc`, {
       method: "POST",

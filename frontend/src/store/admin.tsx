@@ -16,7 +16,7 @@ import {
   SEED_PRODUCTS,
 } from "@/data/products";
 import { KEYS, readStored, removeStored, writeStored } from "@/lib/storage";
-import { callBackendApi } from "@/lib/api-client";
+import { callBackendApi, resolveMediaUrl } from "@/lib/api-client";
 import type {
   AdminSettings,
   CategoryRegistryItem,
@@ -222,9 +222,9 @@ function mapOrder(o: any): Order {
     items: (o.items ?? []).map((i: any) => ({
       ...i,
       subCategory: i.subCategory ?? undefined,
-      logoDataUrl: i.logoDataUrl ?? i.logoFileUrl ?? undefined,
+            logoDataUrl: resolveMediaUrl(i.logoDataUrl ?? i.logoFileUrl) || undefined,
       rosterFile: i.rosterFileName
-        ? { name: i.rosterFileName, mime: "", dataUrl: i.rosterFileUrl ?? "" }
+        ? { name: i.rosterFileName, mime: "", dataUrl: resolveMediaUrl(i.rosterFileUrl) }
         : undefined,
       discountPct: Number(i.discountPct ?? 0),
     })),
@@ -259,10 +259,13 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     const showcaseData = readStored(KEYS.showcase, [] as ShowcaseCustomer[]);
     const designData = readStored(KEYS.customDesignOptions, [] as CustomDesignOption[]);
     const reviewData = readStored(KEYS.reviews, [] as ProductReview[]);
-    const normalizedProducts = productData
+        const normalizedProducts = productData
       .filter((product) => product.section !== "Custom Your Design")
       .map((product) => ({
         ...product,
+        images: Array.isArray(product.images)
+          ? product.images.map((u) => resolveMediaUrl(u))
+          : [],
         overview: product.overview ?? "",
         washCare: product.washCare ?? "",
         designGuidelines: product.designGuidelines ?? "",
@@ -363,10 +366,14 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
     if (need.has("products") && isStale("products")) {
       tasks.push(
-        callBackendApi<any>("admin.products.list", { pageSize: 1000 }).then((pr) => {
+               callBackendApi<any>("admin.products.list", { pageSize: 1000 }).then((pr) => {
           if (Array.isArray(pr?.products)) {
-            setProductsState(pr.products);
-            writeStored(KEYS.products, pr.products);
+            const normalized = pr.products.map((p: Product) => ({
+              ...p,
+              images: Array.isArray(p.images) ? p.images.map((u) => resolveMediaUrl(u)) : [],
+            }));
+            setProductsState(normalized);
+            writeStored(KEYS.products, normalized);
             markSynced("products");
           }
         }),
@@ -472,7 +479,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
               name: s.name,
               location: s.location,
               description: s.description,
-              image: s.image,
+image: resolveMediaUrl(s.image),
               ...(s.category ? { category: s.category } : {}),
               ...(s.subCategory ? { subCategory: s.subCategory } : {}),
               ...(s.productId ? { productId: s.productId } : {}),
