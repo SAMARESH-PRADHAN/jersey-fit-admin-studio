@@ -32,3 +32,11 @@ export function writeStored<T>(key: string, value: T): void {
 export function removeStored(key: string): void {
   if (typeof window !== "undefined") window.localStorage.removeItem(key);
 }
+
+export function clearAdminData(keepTheme = true) {
+  if (typeof window === "undefined") return;
+  (Object.values(KEYS) as string[]).forEach((key) => {
+    if (keepTheme && key === KEYS.theme) return;
+    window.localStorage.removeItem(key);
+  });
+}
