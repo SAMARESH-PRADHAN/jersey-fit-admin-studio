@@ -235,8 +235,8 @@ function mapOrder(o: any): Order {
   } as Order;
 }
 export function AdminProvider({ children }: { children: ReactNode }) {
-  const [products, setProductsState] = useState<Product[]>(SEED_PRODUCTS);
-  const [categories, setCategoriesState] = useState<CategoryRegistryItem[]>(SEED_CATEGORIES);
+  const [products, setProductsState] = useState<Product[]>([]);
+  const [categories, setCategoriesState] = useState<CategoryRegistryItem[]>([]);
   const [customers, setCustomersState] = useState<Customer[]>([]);
   const [orders, setOrdersState] = useState<Order[]>([]);
   const [payments, setPaymentsState] = useState<Payment[]>([]);
@@ -247,120 +247,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [reviews, setReviewsState] = useState<ProductReview[]>([]);
   const [ready, setReady] = useState(false);
 
-  // const loadOrSeed = useCallback(async () => {
-  //   const seed = makeSeed(Date.now());
-  //   let productData = readStored(KEYS.products, seed.products);
-  //   let categoryData = readStored(KEYS.categories, seed.categories);
-  //   let customerData = readStored(KEYS.customers, seed.customers);
-  //   let orderData = readStored(KEYS.orders, seed.orders).filter((o: any) => !o.demo);
-  //   let paymentData = readStored(KEYS.payments, seed.payments).filter((p: any) => !p.demo);
-  //   let couponData = readStored(KEYS.coupons, seed.coupons);
-  //   let settingsData = readStored(KEYS.settings, seed.settings);
-  //   let showcaseData = readStored(KEYS.showcase, seed.showcase);
-  //   let designData = readStored(KEYS.customDesignOptions, seed.customDesignOptions);
-  //   let reviewData = readStored(KEYS.reviews, seed.reviews);
-
-  //   // Try live Neon Backend first (only if logged in with session token)
-  //   try {
-  //     const sessionStr = typeof window !== "undefined" ? window.localStorage.getItem(KEYS.session) : null;
-  //     const session = sessionStr ? JSON.parse(sessionStr) : null;
-  //     const token = session?.token;
-
-  //     // Always load public storefront data
-  //     const [remoteCats, remoteProds, remoteDesign, remoteReviews] = await Promise.allSettled([
-  //       callBackendApi<CategoryRegistryItem[]>("storefront.listCategories"),
-  //       callBackendApi<{ products: Product[] } | Product[]>("storefront.listProducts", { pageSize: 100 }),
-  //       callBackendApi<CustomDesignOption[]>("storefront.listCustomDesignOptions"),
-  //       callBackendApi<ProductReview[]>("storefront.listProductReviews"),
-  //     ]);
-
-  //     if (remoteCats.status === "fulfilled" && Array.isArray(remoteCats.value) && remoteCats.value.length > 0) {
-  //       categoryData = remoteCats.value;
-  //     }
-  //     if (remoteProds.status === "fulfilled" && remoteProds.value) {
-  //       const prodList = Array.isArray(remoteProds.value) ? remoteProds.value : (remoteProds.value as any).products;
-  //       if (Array.isArray(prodList) && prodList.length > 0) {
-  //         productData = prodList;
-  //       }
-  //     }
-  //     if (remoteDesign.status === "fulfilled" && Array.isArray(remoteDesign.value) && remoteDesign.value.length > 0) {
-  //       designData = remoteDesign.value;
-  //     }
-  //     if (remoteReviews.status === "fulfilled" && Array.isArray(remoteReviews.value) && remoteReviews.value.length > 0) {
-  //       reviewData = remoteReviews.value;
-  //     }
-
-  //     // Load authenticated admin data if session token exists
-  //     if (token) {
-  //       const [remoteCusts, remoteOrders, remotePayments, remoteCoupons, remoteSettings] = await Promise.allSettled([
-  //         callBackendApi<Customer[]>("admin.customers.list", undefined, token),
-  //         callBackendApi<Order[]>("admin.orders.list", undefined, token),
-  //         callBackendApi<Payment[]>("admin.payments.list", undefined, token),
-  //         callBackendApi<Coupon[]>("admin.coupons.list", undefined, token),
-  //         callBackendApi<AdminSettings>("admin.settings.get", undefined, token),
-  //       ]);
-
-  //       if (remoteCusts.status === "fulfilled" && Array.isArray(remoteCusts.value) && remoteCusts.value.length > 0) {
-  //         customerData = remoteCusts.value;
-  //       }
-  //       if (remoteOrders.status === "fulfilled" && remoteOrders.value) {
-  //         const list = Array.isArray(remoteOrders.value)
-  //           ? remoteOrders.value
-  //           : Array.isArray((remoteOrders.value as any).orders)
-  //           ? (remoteOrders.value as any).orders
-  //           : null;
-  //         if (list !== null) {
-  //           orderData = list;
-  //         }
-  //       }
-  //       if (remotePayments.status === "fulfilled" && Array.isArray(remotePayments.value) && remotePayments.value.length > 0) {
-  //         paymentData = remotePayments.value;
-  //       }
-  //       if (remoteCoupons.status === "fulfilled" && Array.isArray(remoteCoupons.value) && remoteCoupons.value.length > 0) {
-  //         couponData = remoteCoupons.value;
-  //       }
-  //       if (remoteSettings.status === "fulfilled" && remoteSettings.value) {
-  //         settingsData = remoteSettings.value;
-  //       }
-  //     }
-  //   } catch {
-  //     // Backend not running, continues with local storage fallback
-  //   }
-
-  //   const safeCategories = categoryData.length > 0 ? categoryData : seed.categories;
-  //   const normalizedProducts = productData.filter((product) => product.section !== "Custom Your Design").map((product) => {
-  //     const normalized = { ...product, overview: product.overview ?? "", washCare: product.washCare ?? "", designGuidelines: product.designGuidelines ?? "", active: product.active ?? true };
-  //     if (normalized.section === "Custom Team Jersey" && normalized.category !== "custom-team-jersey") {
-  //       return { ...normalized, category: "custom-team-jersey", subCategory: normalized.subCategory ?? product.category };
-  //     }
-  //     return normalized;
-  //   });
-
-  //   if (typeof window !== "undefined") {
-  //     writeStored(KEYS.products, normalizedProducts);
-  //     writeStored(KEYS.categories, safeCategories);
-  //     writeStored(KEYS.customers, customerData);
-  //     writeStored(KEYS.orders, orderData);
-  //     writeStored(KEYS.payments, paymentData);
-  //     writeStored(KEYS.coupons, couponData);
-  //     writeStored(KEYS.settings, settingsData);
-  //     writeStored(KEYS.customDesignOptions, designData);
-  //     writeStored(KEYS.reviews, reviewData);
-  //   }
-
-  //   setProductsState(normalizedProducts);
-  //   setCategoriesState(safeCategories);
-  //   setCustomersState(customerData);
-  //   setOrdersState(orderData);
-  //   setPaymentsState(paymentData);
-  //   setCouponsState(couponData);
-  //   setSettingsState({ ...DEFAULT_SETTINGS, ...settingsData });
-  //   setShowcaseState(showcaseData);
-  //   setCustomDesignOptionsState(designData);
-  //   setReviewsState(reviewData);
-  //   setReady(true);
-  // }, []);
-
   const loadOrSeed = useCallback(async () => {
     const productData = readStored(KEYS.products, [] as Product[]);
     let categoryData = readStored(KEYS.categories, [] as CategoryRegistryItem[]);
@@ -370,20 +256,35 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     const couponData = readStored(KEYS.coupons, [] as Coupon[]);
     let settingsData = readStored(KEYS.settings, DEFAULT_SETTINGS);
     const showcaseData = readStored(KEYS.showcase, [] as ShowcaseCustomer[]);
-    const designData = readStored(KEYS.customDesignOptions, [] as CustomDesignOption[]);
+    let designData = readStored(KEYS.customDesignOptions, [] as CustomDesignOption[]);
     const reviewData = readStored(KEYS.reviews, [] as ProductReview[]);
 
-    // 1) categories + subcategories from the database
+    // 1) categories from DB — trust DB even when empty
     try {
       const cats = await callBackendApi<CategoryRegistryItem[]>("storefront.listCategories");
-      if (Array.isArray(cats) && cats.length > 0) {
+      if (Array.isArray(cats)) {
         categoryData = cats;
         writeStored(KEYS.categories, cats);
       }
     } catch {
-      /* backend offline: keep local */
+      // offline: keep whatever was in localStorage only as temporary cache
     }
-
+    // Custom design options from DB
+    // Custom design options from DB
+try {
+  const designs = await callBackendApi<any[]>("storefront.listCustomDesignOptions");
+  if (Array.isArray(designs)) {
+    designData = designs.map((d) => ({
+      id: d.id,
+      name: d.name,
+      price: Number(d.price),
+      description: d.description ?? "",
+    }));
+    writeStored(KEYS.customDesignOptions, designData);
+  }
+} catch {
+  /* offline: keep localStorage */
+}
     // 2) saved discount / MOQ / print rules from the database
     try {
       const rules = await callBackendApi<any[]>("admin.rules.list");
@@ -428,6 +329,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }));
 
     setProductsState(normalizedProducts);
+   
     setCategoriesState(categoryData);
     setCustomersState(customerData);
     setOrdersState(orderData);
@@ -440,6 +342,17 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, []);
   const syncLive = useCallback(async () => {
+    // Do not call admin APIs without a session token
+    let token: string | undefined;
+    try {
+      const sessionStr =
+        typeof window !== "undefined" ? window.localStorage.getItem("jf_admin_session") : null;
+      token = sessionStr ? JSON.parse(sessionStr)?.token : undefined;
+    } catch {
+      token = undefined;
+    }
+    if (!token) return;
+
     const [o, c, p, cp, pr, rv, sc] = await Promise.allSettled([
       callBackendApi<any>("admin.orders.list", { pageSize: 1000 }),
       callBackendApi<Customer[]>("admin.customers.list"),
@@ -489,10 +402,35 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       setReviewsState(rv.value);
       writeStored(KEYS.reviews, rv.value);
     }
-  }, []);
 
+    try {
+  const designs = await callBackendApi<any[]>("storefront.listCustomDesignOptions");
+  if (Array.isArray(designs)) {
+    const normalized = designs.map((d) => ({
+      id: d.id,
+      name: d.name,
+      price: Number(d.price),
+      description: d.description ?? "",
+    }));
+    setCustomDesignOptionsState(normalized);
+    writeStored(KEYS.customDesignOptions, normalized);
+  }
+} catch {
+  /* ignore */
+}
+  }, []);
   useEffect(() => {
     if (!ready) return;
+
+    let token: string | undefined;
+    try {
+      const sessionStr = window.localStorage.getItem("jf_admin_session");
+      token = sessionStr ? JSON.parse(sessionStr)?.token : undefined;
+    } catch {
+      token = undefined;
+    }
+    if (!token) return;
+
     void syncLive();
     const t = setInterval(() => void syncLive(), 10000);
     return () => clearInterval(t);
@@ -676,69 +614,55 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   //   });
   // }, []);
   // Sync Showcase (Create / Delete) to Database
-const pendingShowcaseSync = useRef<Set<string>>(new Set());
+  const pendingShowcaseSync = useRef<Set<string>>(new Set());
 
-const setShowcase = useCallback((data: ShowcaseCustomer[]) => {
-  setShowcaseState((current) => {
-    // Remove duplicate IDs from frontend state
-    const uniqueData = Array.from(
-      new Map(data.map((item) => [item.id, item])).values()
-    );
+  const setShowcase = useCallback((data: ShowcaseCustomer[]) => {
+    setShowcaseState((current) => {
+      // Remove duplicate IDs from frontend state
+      const uniqueData = Array.from(new Map(data.map((item) => [item.id, item])).values());
 
-    // --------------------------------------------------
-    // 1. Detect deleted showcase items
-    // --------------------------------------------------
-    const nextIds = new Set(uniqueData.map((item) => item.id));
+      // --------------------------------------------------
+      // 1. Detect deleted showcase items
+      // --------------------------------------------------
+      const nextIds = new Set(uniqueData.map((item) => item.id));
 
-    const deleted = current.filter(
-      (item) => !nextIds.has(item.id)
-    );
+      const deleted = current.filter((item) => !nextIds.has(item.id));
 
-    for (const item of deleted) {
-      void callBackendApi("admin.showcase.delete", {
-        id: item.id,
-      }).catch((e) => {
-        toast.error(`Delete failed: ${e.message}`);
-      });
-    }
-
-    // --------------------------------------------------
-    // 2. Detect newly created showcase items
-    // --------------------------------------------------
-    const currentIds = new Set(
-      current.map((item) => item.id)
-    );
-
-    for (const item of uniqueData) {
-      if (
-        !currentIds.has(item.id) &&
-        !pendingShowcaseSync.current.has(item.id)
-      ) {
-        pendingShowcaseSync.current.add(item.id);
-
-        void callBackendApi(
-          "admin.showcase.create",
-          item
-        )
-          .catch((e) => {
-            toast.error(
-              `Not saved to server: ${e.message}`
-            );
-          })
-          .finally(() => {
-            pendingShowcaseSync.current.delete(item.id);
-          });
+      for (const item of deleted) {
+        void callBackendApi("admin.showcase.delete", {
+          id: item.id,
+        }).catch((e) => {
+          toast.error(`Delete failed: ${e.message}`);
+        });
       }
-    }
 
-    // --------------------------------------------------
-    // 3. Save local cache
-    // --------------------------------------------------
-    writeStored(KEYS.showcase, uniqueData);
+      // --------------------------------------------------
+      // 2. Detect newly created showcase items
+      // --------------------------------------------------
+      const currentIds = new Set(current.map((item) => item.id));
 
-    return uniqueData;
-  });
-}, []);
+      for (const item of uniqueData) {
+        if (!currentIds.has(item.id) && !pendingShowcaseSync.current.has(item.id)) {
+          pendingShowcaseSync.current.add(item.id);
+
+          void callBackendApi("admin.showcase.create", item)
+            .catch((e) => {
+              toast.error(`Not saved to server: ${e.message}`);
+            })
+            .finally(() => {
+              pendingShowcaseSync.current.delete(item.id);
+            });
+        }
+      }
+
+      // --------------------------------------------------
+      // 3. Save local cache
+      // --------------------------------------------------
+      writeStored(KEYS.showcase, uniqueData);
+
+      return uniqueData;
+    });
+  }, []);
 
   const setCustomDesignOptions = useCallback(
     (data: CustomDesignOption[]) => {
