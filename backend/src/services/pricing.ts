@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { products } from "../db/schema/catalog.js";
-import { storeSettings } from "../db/schema/settings.js";
+import { customDesignOptions, storeSettings } from "../db/schema/settings.js";
 import { CouponService } from "./coupons.js";
 import { RulesService } from "./rules.js";
 import type { cartItemInputSchema } from "../validators/index.js";
@@ -117,12 +117,37 @@ export class PricingEngine {
         }
       }
 
-      const baseTotal = prod.price * item.quantity;
+         const isCustomDesignTshirt = prod.id === "ct1" || prod.section === "Custom Your Design";
+      let effectiveUnitPrice = prod.price;
+
+      if (isCustomDesignTshirt) {
+        const allDesignOpts = await db.select().from(customDesignOptions);
+        const printIdMap: Record<string, string> = {
+          "Front Printed Jersey": "front-printed-jersey",
+          "Front & Back Printed Jersey": "front-back-printed-jersey",
+          "All Over Print Jersey": "all-over-print-jersey",
+        };
+        const targetId = item.printType ? printIdMap[item.printType] : undefined;
+        const matchedOpt = allDesignOpts.find(
+          (o) => o.id === targetId || o.name === item.printType,
+        );
+        if (!matchedOpt) {
+          throw new Error(`Invalid custom design option: ${item.printType || "none"}`);
+        }
+        effectiveUnitPrice = matchedOpt.price;
+      }
+
+      const baseTotal = effectiveUnitPrice * item.quantity;
       const discountAmount = Math.round((baseTotal * discountPct) / 100);
 
-      // Print & add-on charges
+      // Print & add-on charges (already included in unitPrice for ct1)
       let printChargePerItem = 0;
-      if (prod.family === "customisable" && item.printType && item.printType !== "No Print") {
+      if (
+        !isCustomDesignTshirt &&
+        prod.family === "customisable" &&
+        item.printType &&
+        item.printType !== "No Print"
+      ) {
         const chargesByType = config.printChargesByType as Record<string, typeof config.printCharges> | undefined;
         const typeCharges = (chargesByType && chargesByType[item.printType]) ? chargesByType[item.printType] : config.printCharges;
         if (item.addOns && item.addOns.length > 0) {
@@ -150,7 +175,7 @@ export class PricingEngine {
         category: prod.category,
         subCategory: prod.subCategory ?? undefined,
         quantity: item.quantity,
-        unitPrice: prod.price,
+        unitPrice: effectiveUnitPrice,
         baseTotal,
         discountPct,
         discountAmount,

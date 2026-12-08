@@ -25,8 +25,8 @@ const STATUS_FLOW: OrderStatus[] = [
 export class OrderService {
   static async generateOrderId(): Promise<string> {
     try {
-      const res = await db.execute(sql`SELECT nextval('order_id_seq') as next_val`);
-      const val = res[0]?.next_val ?? Date.now();
+           const res = await db.execute(sql`SELECT nextval('order_id_seq') as next_val`);
+      const val = res.rows?.[0]?.next_val ?? Date.now();
       return `JF-${val}`;
     } catch {
       // Robust fallback if sequence check fails
@@ -64,10 +64,10 @@ export class OrderService {
         : breakdown.total;
     const balancePaid = breakdown.total - amountPaid;
 
-    return await db.transaction(async (tx) => {
+    // return await db.transaction(async (tx) => {
       // Find or insert customer in database
       const customerEmail = input.customer.email.toLowerCase().trim();
-      const [existing] = await tx
+      const [existing] = await db
         .select({ id: customers.id })
         .from(customers)
         .where(eq(customers.email, customerEmail))
@@ -76,7 +76,7 @@ export class OrderService {
       let customerId = existing?.id;
       if (!customerId) {
         customerId = input.customer.id || `customer-${Date.now()}`;
-        await tx.insert(customers).values({
+        await db.insert(customers).values({
           id: customerId,
           name: input.customer.name,
           email: customerEmail,
@@ -91,7 +91,7 @@ export class OrderService {
       const now = new Date();
 
       // Insert Order
-      const [newOrder] = await tx
+      const [newOrder] = await db
         .insert(orders)
         .values({
           id: orderId,
@@ -118,7 +118,7 @@ export class OrderService {
 
       // Insert Order Items
       for (const item of breakdown.items) {
-        await tx.insert(orderItems).values({
+        await db.insert(orderItems).values({
           orderId,
           productId: item.productId,
           productName: item.productName,
@@ -143,7 +143,7 @@ export class OrderService {
       }
 
       // Record initial status history
-      await tx.insert(orderStatusHistory).values({
+      await db.insert(orderStatusHistory).values({
         orderId,
         status: "Placed",
         date: now,
@@ -151,7 +151,7 @@ export class OrderService {
       });
 
       // Record Payments
-      await tx.insert(payments).values({
+      await db.insert(payments).values({
         id: `PAY-${orderId}`,
         orderId,
         customerName: input.customer.name,
@@ -163,7 +163,7 @@ export class OrderService {
       });
 
       if (balancePaid > 0) {
-        await tx.insert(payments).values({
+        await db.insert(payments).values({
           id: `BAL-${orderId}`,
           orderId,
           customerName: input.customer.name,
@@ -177,7 +177,7 @@ export class OrderService {
 
       // Increment coupon usage count if used
       if (breakdown.couponCode) {
-        await tx
+        await db
           .update(coupons)
           .set({
             usageCount: sql`${coupons.usageCount} + 1`,
@@ -187,7 +187,7 @@ export class OrderService {
       }
 
       return newOrder;
-    });
+    // });
   }
 
   static async updateOrderStatus(id: string, status: OrderStatus, note?: string) {
@@ -198,8 +198,8 @@ export class OrderService {
 
     const now = new Date();
 
-    return await db.transaction(async (tx) => {
-      const [order] = await tx
+    // return await db.transaction(async (tx) => {
+      const [order] = await db
         .update(orders)
         .set({
           status,
@@ -213,7 +213,7 @@ export class OrderService {
         throw new Error(`Order not found: ${id}`);
       }
 
-      await tx.insert(orderStatusHistory).values({
+      await db.insert(orderStatusHistory).values({
         orderId: id,
         status,
         date: now,
@@ -221,42 +221,10 @@ export class OrderService {
       });
 
       return order;
-    });
+    // });
   }
 
-  // static async markBalancePaid(orderId: string) {
-  //   const [order] = await db
-  //     .select()
-  //     .from(orders)
-  //     .where(eq(orders.id, orderId))
-  //     .limit(1);
-
-  //   if (!order) {
-  //     throw new Error(`Order not found: ${orderId}`);
-  //   }
-  //   if (order.balancePaid <= 0) {
-  //     throw new Error(`Order ${orderId} has no pending balance.`);
-  //   }
-
-  //   const now = new Date();
-  //   const remaining = order.balancePaid;
-
-  //   return await db.transaction(async (tx) => {
-  //     // 1. Update order
-  //     const [updatedOrder] = await tx
-  //       .update(orders)
-  //       .set({
-  //         amountPaid: order.total,
-  //         balancePaid: 0,
-  //         updatedAt: now,
-  //       })
-  //       .where(eq(orders.id, orderId))
-  //       .returning();
-
-  //     return updatedOrder;
-  //   });
-  // }
-
+ 
   static async markBalancePaid(orderId: string) {
   const [order] = await db
     .select()
@@ -272,8 +240,8 @@ export class OrderService {
   const now = new Date();
   const remaining = order.balancePaid;
 
-  return await db.transaction(async (tx) => {
-    const [updatedOrder] = await tx
+  // return await db.transaction(async (tx) => {
+    const [updatedOrder] = await db
       .update(orders)
       .set({
         amountPaid: order.total,
@@ -285,19 +253,19 @@ export class OrderService {
 
     // Mark existing BAL-* payment as Collected (or insert if missing)
     const balId = `BAL-${orderId}`;
-    const [existingBal] = await tx
+    const [existingBal] = await db
       .select()
       .from(payments)
       .where(eq(payments.id, balId))
       .limit(1);
 
     if (existingBal) {
-      await tx
+      await db
         .update(payments)
         .set({ status: "Collected", date: now, amount: remaining })
         .where(eq(payments.id, balId));
     } else {
-      await tx.insert(payments).values({
+      await db.insert(payments).values({
         id: balId,
         orderId,
         customerName: order.customerName,
@@ -310,7 +278,7 @@ export class OrderService {
     }
 
     return updatedOrder;
-  });
+  // });
 }
 
   static async getCustomerOrders(emailOrUserId: string) {

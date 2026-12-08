@@ -54,8 +54,8 @@ export class ApiHandler {
       case "storefront.getPublicSettings":
         return await SettingsService.getSettings();
 
-      case "storefront.listProducts":
-        return await CatalogService.listProducts(params);
+           case "storefront.listProducts":
+        return await CatalogService.listProducts({ ...params, activeOnly: true });
 
       case "storefront.getProduct":
         return await CatalogService.getProduct(params.id);

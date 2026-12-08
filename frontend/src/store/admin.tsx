@@ -432,7 +432,7 @@ try {
     if (!token) return;
 
     void syncLive();
-    const t = setInterval(() => void syncLive(), 10000);
+        const t = setInterval(() => void syncLive(), 60000);
     return () => clearInterval(t);
   }, [ready, syncLive]);
 
@@ -451,12 +451,14 @@ try {
       // 1. Check for deletions
       const currentIds = new Set(data.map((p) => p.id));
       const deleted = current.filter((p) => !currentIds.has(p.id));
-      if (deleted.length > 0) {
+          if (deleted.length > 0) {
         if (deleted.length === 1 && deleted[0]) {
-          void callBackendApi("admin.products.delete", { id: deleted[0].id }).catch(() => {});
+          void callBackendApi("admin.products.delete", { id: deleted[0].id }).catch((e) =>
+            toast.error(`Delete failed: ${e.message}`),
+          );
         } else {
           void callBackendApi("admin.products.bulkDelete", { ids: deleted.map((d) => d.id) }).catch(
-            () => {},
+            (e) => toast.error(`Bulk delete failed: ${e.message}`),
           );
         }
       }
@@ -467,10 +469,14 @@ try {
         const existing = oldMap.get(item.id);
         if (!existing) {
           // Newly created product
-          void callBackendApi("admin.products.create", item).catch(() => {});
+          void callBackendApi("admin.products.create", item).catch((e) =>
+            toast.error(`Product create failed: ${e.message}`),
+          );
         } else if (JSON.stringify(existing) !== JSON.stringify(item)) {
           // Updated product
-          void callBackendApi("admin.products.update", { id: item.id, data: item }).catch(() => {});
+          void callBackendApi("admin.products.update", { id: item.id, data: item }).catch((e) =>
+            toast.error(`Product update failed: ${e.message}`),
+          );
         }
       }
 

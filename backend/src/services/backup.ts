@@ -79,11 +79,11 @@ export class BackupService {
       throw new Error("Invalid backup payload format.");
     }
 
-    return await db.transaction(async (tx) => {
+    // return await db.transaction(async (tx) => {
       // 1. Restore Custom Design Options
       if (Array.isArray(backup.customDesignOptions)) {
         for (const opt of backup.customDesignOptions) {
-          await tx
+          await db
             .insert(customDesignOptions)
             .values(opt)
             .onConflictDoUpdate({
@@ -96,7 +96,7 @@ export class BackupService {
       // 2. Restore Categories & Subcategories
       if (Array.isArray(backup.categories)) {
         for (const cat of backup.categories) {
-          await tx
+          await db
             .insert(categories)
             .values(cat)
             .onConflictDoUpdate({
@@ -109,7 +109,7 @@ export class BackupService {
       // 3. Restore Products
       if (Array.isArray(backup.products)) {
         for (const prod of backup.products) {
-          await tx
+          await db
             .insert(products)
             .values(prod)
             .onConflictDoUpdate({
@@ -122,7 +122,7 @@ export class BackupService {
       // 4. Restore Coupons
       if (Array.isArray(backup.coupons)) {
         for (const c of backup.coupons) {
-          await tx
+          await db
             .insert(coupons)
             .values(c)
             .onConflictDoUpdate({
@@ -134,7 +134,7 @@ export class BackupService {
 
       // 5. Restore Settings
       if (backup.storeSettings) {
-        await tx
+        await db
           .insert(storeSettings)
           .values({ id: 1, ...backup.storeSettings })
           .onConflictDoUpdate({
@@ -150,7 +150,7 @@ export class BackupService {
       // 6. Restore Reviews
       if (Array.isArray(backup.reviews)) {
         for (const rev of backup.reviews) {
-          await tx
+          await db
             .insert(productReviews)
             .values(rev)
             .onConflictDoNothing();
@@ -158,6 +158,6 @@ export class BackupService {
       }
 
       return { success: true, message: "Backup successfully restored" };
-    });
+    // });
   }
 }
