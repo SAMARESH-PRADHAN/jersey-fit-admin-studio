@@ -98,7 +98,10 @@ export interface AdminData {
   customDesignOptions: CustomDesignOption[];
   reviews: ProductReview[];
   ready: boolean;
-  setProducts: (data: Product[]) => void;
+   setProducts: (data: Product[]) => void;
+  saveProduct: (product: Product) => Promise<Product>;
+  deleteProduct: (id: string) => Promise<void>;
+  deleteProducts: (ids: string[]) => Promise<void>;
   setCategories: (data: CategoryRegistryItem[]) => void;
   setOrders: (data: Order[]) => void;
   setCustomers: (data: Customer[]) => void;
@@ -299,7 +302,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
     if (!token || path === "/admin/login") return;
 
-    const TTL = 2 * 60 * 1000; // 2 minutes per resource in localStorage
+    const TTL = 5 * 60 * 1000; // 2 minutes per resource in localStorage
     const isStale = (scope: string) => {
       if (force) return true;
       const mem = scopeSyncedAt.current[scope] ?? 0;
@@ -379,16 +382,49 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         }),
       );
     }
-    if (need.has("orders") && isStale("orders")) {
+      if (need.has("orders") && isStale("orders")) {
       tasks.push(
-        callBackendApi<any>("admin.orders.list", { pageSize: 1000 }).then((o) => {
+        (async () => {
+          // 1) Cheap meta check — skip full download if unchanged
+          try {
+            const meta = await callBackendApi<{ count: number; maxUpdatedAt: string | null }>(
+              "admin.orders.meta",
+              {},
+            );
+            const cachedMeta = readStored<{ count?: number; maxUpdatedAt?: string | null }>(
+              "jf_admin_orders_meta",
+              {},
+            );
+            const cachedOrders = readStored<Order[]>(KEYS.orders, []);
+            if (
+              cachedOrders.length > 0 &&
+              cachedMeta.count === meta.count &&
+              cachedMeta.maxUpdatedAt === meta.maxUpdatedAt
+            ) {
+              setOrdersState(cachedOrders);
+              markSynced("orders");
+              return;
+            }
+          } catch {
+            // meta failed — fall through to full page fetch
+          }
+
+          // 2) Fetch only first page (not 1000)
+          const o = await callBackendApi<any>("admin.orders.list", {
+            page: 1,
+            pageSize: 50,
+          });
           if (Array.isArray(o?.orders)) {
             const mapped = o.orders.map(mapOrder);
             setOrdersState(mapped);
             writeStored(KEYS.orders, mapped);
+            writeStored("jf_admin_orders_meta", {
+              count: o.total ?? mapped.length,
+              maxUpdatedAt: o.maxUpdatedAt ?? null,
+            });
             markSynced("orders");
           }
-        }),
+        })(),
       );
     }
     if (need.has("customers") && isStale("customers")) {
@@ -520,44 +556,108 @@ image: resolveMediaUrl(s.image),
     writeStored(key, data);
   }, []);
 
-  // Sync Products (Create / Update / Delete) to Database
+   // Local-only bulk set (no API). Prefer saveProduct / deleteProduct for form actions.
   const setProducts = useCallback((data: Product[]) => {
-    setProductsState((current) => {
-      // 1. Check for deletions
-      const currentIds = new Set(data.map((p) => p.id));
-      const deleted = current.filter((p) => !currentIds.has(p.id));
-      if (deleted.length > 0) {
-        if (deleted.length === 1 && deleted[0]) {
-          void callBackendApi("admin.products.delete", { id: deleted[0].id }).catch((e) =>
-            toast.error(`Delete failed: ${e.message}`),
-          );
+    setProductsState(data);
+    writeStored(KEYS.products, data);
+  }, []);
+
+  const saveProduct = useCallback(
+    async (product: Product): Promise<Product> => {
+      const exists = products.some((p) => p.id === product.id);
+
+      const codeClash = products.some(
+        (p) =>
+          p.id !== product.id &&
+          p.code.trim().toUpperCase() === product.code.trim().toUpperCase(),
+      );
+      if (codeClash) {
+        throw new Error(
+          `Product code "${product.code}" is already used. Please enter a different product code.`,
+        );
+      }
+
+      try {
+        let saved: Product;
+
+        if (!exists) {
+          const created = await callBackendApi<any>("admin.products.create", product);
+          saved = {
+            ...product,
+            ...created,
+            id: created?.id ?? product.id,
+            images: Array.isArray(created?.images)
+              ? created.images.map((u: string) => resolveMediaUrl(u))
+              : product.images,
+          };
         } else {
-          void callBackendApi("admin.products.bulkDelete", { ids: deleted.map((d) => d.id) }).catch(
-            (e) => toast.error(`Bulk delete failed: ${e.message}`),
-          );
+          const updated = await callBackendApi<any>("admin.products.update", {
+            id: product.id,
+            data: product,
+          });
+          saved = {
+            ...product,
+            ...(updated ?? {}),
+            id: product.id,
+            images: Array.isArray(updated?.images)
+              ? updated.images.map((u: string) => resolveMediaUrl(u))
+              : product.images,
+          };
         }
-      }
 
-      // 2. Check for creates or updates
-      const oldMap = new Map(current.map((p) => [p.id, p]));
-      for (const item of data) {
-        const existing = oldMap.get(item.id);
-        if (!existing) {
-          // Newly created product
-          void callBackendApi("admin.products.create", item).catch((e) =>
-            toast.error(`Product create failed: ${e.message}`),
-          );
-        } else if (JSON.stringify(existing) !== JSON.stringify(item)) {
-          // Updated product
-          void callBackendApi("admin.products.update", { id: item.id, data: item }).catch((e) =>
-            toast.error(`Product update failed: ${e.message}`),
-          );
-        }
-      }
+        // Only after DB success → UI + localStorage
+        setProductsState((current) => {
+          const next = exists
+            ? current.map((p) => (p.id === saved.id ? saved : p))
+            : [saved, ...current];
+          writeStored(KEYS.products, next);
+          return next;
+        });
 
-      writeStored(KEYS.products, data);
-      return data;
-    });
+        return saved;
+      } catch (err: any) {
+        const message =
+          err?.message && !String(err.message).includes("failed with status")
+            ? err.message
+            : "Could not save this product. Please try again.";
+        throw new Error(message);
+      }
+    },
+    [products],
+  );
+
+  const deleteProduct = useCallback(async (id: string) => {
+    try {
+      await callBackendApi("admin.products.delete", { id });
+      setProductsState((current) => {
+        const next = current.filter((p) => p.id !== id);
+        writeStored(KEYS.products, next);
+        return next;
+      });
+    } catch (err: any) {
+      throw new Error(
+        err?.message || "Could not delete this product. Please try again.",
+      );
+    }
+  }, []);
+
+  const deleteProducts = useCallback(async (ids: string[]) => {
+    try {
+      if (ids.length === 1 && ids[0]) {
+        await callBackendApi("admin.products.delete", { id: ids[0] });
+      } else {
+        await callBackendApi("admin.products.bulkDelete", { ids });
+      }
+      setProductsState((current) => {
+        const next = current.filter((p) => !ids.includes(p.id));
+        writeStored(KEYS.products, next);
+        return next;
+      });
+    } catch (err: any) {
+      throw new Error(
+        err?.message || "Could not delete the selected products. Please try again.",
+      );
+    }
   }, []);
 
   // Sync Categories (Create / Update / Delete) to Database
@@ -792,6 +892,8 @@ image: resolveMediaUrl(s.image),
 
       // Call backend order status update
       void callBackendApi("admin.orders.updateStatus", { id, status, note }).catch(() => {});
+      removeStored("jf_admin_sync_orders");
+removeStored("jf_admin_orders_meta");
     },
     [orders],
   );
@@ -827,6 +929,9 @@ image: resolveMediaUrl(s.image),
       setOrders,
       setPayments,
       setProducts,
+            saveProduct,
+      deleteProduct,
+      deleteProducts,
       setSettings,
       setShowcase,
       setCustomDesignOptions,
@@ -848,6 +953,9 @@ image: resolveMediaUrl(s.image),
       reviews,
       ready,
       setProducts,
+      saveProduct,
+      deleteProduct,
+      deleteProducts,
       setCategories,
       setOrders,
       setCustomers,
@@ -874,6 +982,9 @@ image: resolveMediaUrl(s.image),
       reviews,
       ready,
       setProducts,
+            saveProduct,
+      deleteProduct,
+      deleteProducts,
       setCategories,
       setOrders,
       setCustomers,

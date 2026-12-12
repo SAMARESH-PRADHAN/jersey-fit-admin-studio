@@ -30,7 +30,9 @@ export class CatalogService {
     }));
   }
 
-   static async createCategory(input: z.infer<typeof categoryCreateInputSchema>) {
+  static async createCategory(
+    input: z.infer<typeof categoryCreateInputSchema>,
+  ) {
     const [category] = await db
       .insert(categories)
       .values({
@@ -59,7 +61,7 @@ export class CatalogService {
     return category;
   }
 
-   static async updateCategory(
+  static async updateCategory(
     slug: string,
     input: z.infer<typeof categoryCreateInputSchema>,
   ) {
@@ -75,9 +77,7 @@ export class CatalogService {
       .where(eq(categories.slug, slug))
       .returning();
 
-    await db
-      .delete(subcategories)
-      .where(eq(subcategories.categorySlug, slug));
+    await db.delete(subcategories).where(eq(subcategories.categorySlug, slug));
 
     if (input.subcategories.length > 0) {
       await db.insert(subcategories).values(
@@ -111,7 +111,7 @@ export class CatalogService {
     return { success: true };
   }
 
-   static async listProducts(filter?: {
+  static async listProducts(filter?: {
     search?: string;
     family?: "customisable" | "readymade" | "all";
     section?: string;
@@ -138,9 +138,24 @@ export class CatalogService {
       .filter((p) => {
         if (p.id === "ct1" || p.section === "Custom Your Design") return false;
         if (filter?.activeOnly && !p.active) return false;
-        if (filter?.family && filter.family !== "all" && p.family !== filter.family) return false;
-        if (filter?.section && filter.section !== "all" && p.section !== filter.section) return false;
-        if (filter?.category && filter.category !== "all" && p.category !== filter.category) return false;
+        if (
+          filter?.family &&
+          filter.family !== "all" &&
+          p.family !== filter.family
+        )
+          return false;
+        if (
+          filter?.section &&
+          filter.section !== "all" &&
+          p.section !== filter.section
+        )
+          return false;
+        if (
+          filter?.category &&
+          filter.category !== "all" &&
+          p.category !== filter.category
+        )
+          return false;
         if (filter?.subCategory && filter.subCategory !== "all") {
           if (filter.subCategory === "__none__") {
             if (p.subCategory) return false;
@@ -150,7 +165,8 @@ export class CatalogService {
         }
         if (filter?.search) {
           const s = filter.search.toLowerCase();
-          const target = `${p.name} ${p.code} ${p.category} ${p.subCategory ?? ""}`.toLowerCase();
+          const target =
+            `${p.name} ${p.code} ${p.category} ${p.subCategory ?? ""}`.toLowerCase();
           if (!target.includes(s)) return false;
         }
         return true;
@@ -191,39 +207,20 @@ export class CatalogService {
     return {
       ...product,
       rating: Number(product.rating),
-      images: images.sort((a, b) => a.sortOrder - b.sortOrder).map((img) => img.url),
+      images: images
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((img) => img.url),
     };
   }
 
-   static async createProduct(input: z.infer<typeof productCreateInputSchema>) {
+  static async createProduct(input: z.infer<typeof productCreateInputSchema>) {
     const id = input.id || `product-${Date.now()}`;
-    // Upsert: handle cases where product was already inserted or client re-sent create
-    const [product] = await db
-      .insert(products)
-      .values({
-        id,
-        code: input.code,
-        name: input.name,
-        family: input.family,
-        section: input.section,
-        category: input.category,
-        subCategory: input.subCategory,
-        price: input.price,
-        mrp: input.mrp,
-        material: input.material || "Dry-fit polyester",
-        description: input.description || "",
-        overview: input.overview || "",
-        washCare: input.washCare || "",
-        designGuidelines: input.designGuidelines || "",
-        rating: input.rating !== undefined ? String(input.rating) : "4.5",
-        tag: input.tag,
-        isExclusiveTopWear: input.isExclusiveTopWear,
-        active: input.active,
-        demo: input.demo,
-      })
-      .onConflictDoUpdate({
-        target: products.id,
-        set: {
+    try {
+      // Upsert: handle cases where product was already inserted or client re-sent create
+      const [product] = await db
+        .insert(products)
+        .values({
+          id,
           code: input.code,
           name: input.name,
           family: input.family,
@@ -232,42 +229,81 @@ export class CatalogService {
           subCategory: input.subCategory,
           price: input.price,
           mrp: input.mrp,
-          material: input.material,
-          description: input.description,
-          overview: input.overview,
-          washCare: input.washCare,
-          designGuidelines: input.designGuidelines,
+          material: input.material || "Dry-fit polyester",
+          description: input.description || "",
+          overview: input.overview || "",
+          washCare: input.washCare || "",
+          designGuidelines: input.designGuidelines || "",
           rating: input.rating !== undefined ? String(input.rating) : "4.5",
           tag: input.tag,
           isExclusiveTopWear: input.isExclusiveTopWear,
           active: input.active,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
+          demo: input.demo,
+        })
+        .onConflictDoUpdate({
+          target: products.id,
+          set: {
+            code: input.code,
+            name: input.name,
+            family: input.family,
+            section: input.section,
+            category: input.category,
+            subCategory: input.subCategory,
+            price: input.price,
+            mrp: input.mrp,
+            material: input.material,
+            description: input.description,
+            overview: input.overview,
+            washCare: input.washCare,
+            designGuidelines: input.designGuidelines,
+            rating: input.rating !== undefined ? String(input.rating) : "4.5",
+            tag: input.tag,
+            isExclusiveTopWear: input.isExclusiveTopWear,
+            active: input.active,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
 
-    if (input.images.length > 0) {
-      await db.delete(productImages).where(eq(productImages.productId, id));
-      await db.insert(productImages).values(
-        input.images.slice(0, 4).map((url, index) => ({
-          productId: id,
-          url,
-          sortOrder: index,
-        })),
+      if (input.images.length > 0) {
+        await db.delete(productImages).where(eq(productImages.productId, id));
+        await db.insert(productImages).values(
+          input.images.slice(0, 4).map((url, index) => ({
+            productId: id,
+            url,
+            sortOrder: index,
+          })),
+        );
+      }
+
+      return {
+        ...product,
+        rating: Number(product.rating),
+        images: input.images.slice(0, 4),
+      };
+    } catch (err: any) {
+      const msg = String(err?.message || err?.cause?.message || "");
+      if (
+        err?.code === "23505" ||
+        msg.includes("23505") ||
+        msg.toLowerCase().includes("unique") ||
+        msg.toLowerCase().includes("duplicate")
+      ) {
+        throw new Error(
+          `Product code "${input.code}" is already used. Please enter a different product code.`,
+        );
+      }
+      throw new Error(
+        "Could not save this product. Please check the details and try again.",
       );
     }
-
-    return {
-      ...product,
-      rating: Number(product.rating),
-      images: input.images.slice(0, 4),
-    };
   }
 
   static async updateProduct(
     id: string,
     input: Partial<z.infer<typeof productCreateInputSchema>>,
   ) {
+    try {
     const updateData: Record<string, unknown> = {
       updatedAt: new Date(),
     };
@@ -276,17 +312,21 @@ export class CatalogService {
     if (input.family) updateData.family = input.family;
     if (input.section) updateData.section = input.section;
     if (input.category) updateData.category = input.category;
-    if (input.subCategory !== undefined) updateData.subCategory = input.subCategory;
+    if (input.subCategory !== undefined)
+      updateData.subCategory = input.subCategory;
     if (input.price !== undefined) updateData.price = input.price;
     if (input.mrp !== undefined) updateData.mrp = input.mrp;
     if (input.material) updateData.material = input.material;
-    if (input.description !== undefined) updateData.description = input.description;
+    if (input.description !== undefined)
+      updateData.description = input.description;
     if (input.overview !== undefined) updateData.overview = input.overview;
     if (input.washCare !== undefined) updateData.washCare = input.washCare;
-    if (input.designGuidelines !== undefined) updateData.designGuidelines = input.designGuidelines;
+    if (input.designGuidelines !== undefined)
+      updateData.designGuidelines = input.designGuidelines;
     if (input.rating !== undefined) updateData.rating = String(input.rating);
     if (input.tag !== undefined) updateData.tag = input.tag;
-    if (input.isExclusiveTopWear !== undefined) updateData.isExclusiveTopWear = input.isExclusiveTopWear;
+    if (input.isExclusiveTopWear !== undefined)
+      updateData.isExclusiveTopWear = input.isExclusiveTopWear;
     if (input.active !== undefined) updateData.active = input.active;
 
     const [product] = await db
@@ -320,8 +360,27 @@ export class CatalogService {
     return {
       ...product,
       rating: Number(product.rating),
-      images: currentImages.sort((a, b) => a.sortOrder - b.sortOrder).map((img) => img.url),
+      images: currentImages
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((img) => img.url),
     };
+        } catch (err: any) {
+      const msg = String(err?.message || err?.cause?.message || "");
+      if (
+        err?.code === "23505" ||
+        msg.includes("23505") ||
+        msg.toLowerCase().includes("unique") ||
+        msg.toLowerCase().includes("duplicate")
+      ) {
+        throw new Error(
+          `Product code "${input.code ?? ""}" is already used. Please enter a different product code.`,
+        );
+      }
+      if (String(err?.message || "").includes("Product not found")) {
+        throw err;
+      }
+      throw new Error("Could not update this product. Please try again.");
+    }
   }
 
   static async deleteProduct(id: string) {

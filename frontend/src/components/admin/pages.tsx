@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -107,6 +107,7 @@ import type {
   ShowcaseCustomer,
   OrderItem,
 } from "@/types";
+import { callBackendApi } from "@/lib/api-client";
 
 const COLORS = [
   "var(--admin-blue)",
@@ -497,7 +498,7 @@ export function DashboardPage() {
 }
 
 export function ProductsPage() {
-  const { products, setProducts, categories } = useAdmin();
+  const { products, saveProduct, deleteProduct, deleteProducts, categories } = useAdmin();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [family, setFamily] = useState("all");
@@ -522,26 +523,32 @@ export function ProductsPage() {
   //     (category === "all" || product.category === category),
   // );
   const filtered = products.filter(
-  (product) =>
-    `${product.name} ${product.code} ${product.category} ${product.subCategory ?? ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase()) &&
-    (family === "all" || product.family === family) &&
-    (section === "all" || product.section === section) &&
-    (category === "all" || product.category === category) &&
-    (subCategory === "all" ||
-      (subCategory === "__none__"
-        ? !product.subCategory
-        : product.subCategory === subCategory)),
-);
-  const save = (product: Product) => {
+    (product) =>
+      `${product.name} ${product.code} ${product.category} ${product.subCategory ?? ""}`
+        .toLowerCase()
+        .includes(search.toLowerCase()) &&
+      (family === "all" || product.family === family) &&
+      (section === "all" || product.section === section) &&
+      (category === "all" || product.category === category) &&
+      (subCategory === "all" ||
+        (subCategory === "__none__" ? !product.subCategory : product.subCategory === subCategory)),
+  );
+   const save = async (product: Product) => {
     const exists = products.some((item) => item.id === product.id);
-    const next = exists
-      ? products.map((item) => (item.id === product.id ? product : item))
-      : [product, ...products];
-    setProducts(next);
-    setEditing(null);
-    toast.success(exists ? "Product updated" : "Product added");
+    try {
+      await saveProduct(product);
+      setEditing(null);
+      setCopyDraft(undefined);
+      toast.success(
+        exists ? "Product updated successfully." : "Product added successfully.",
+      );
+    } catch (err: any) {
+      toast.error(
+        err?.message ||
+          "Could not save this product. Please check the product code and try again.",
+      );
+      throw err; // keep form open so admin can fix the code
+    }
   };
   const openCopy = (item: Product) => {
     setCopyDraft({
@@ -552,11 +559,18 @@ export function ProductsPage() {
     });
     setEditing("new");
   };
-  const removeSelected = () => {
-    setProducts(products.filter((product) => !selected.includes(product.id)));
-    setSelected([]);
-    toast.success("Selected products deleted");
+    const removeSelected = async () => {
+    try {
+      await deleteProducts(selected);
+      setSelected([]);
+      toast.success("Selected products deleted successfully.");
+    } catch (err: any) {
+      toast.error(
+        err?.message || "Could not delete the selected products. Please try again.",
+      );
+    }
   };
+
   const columns = [
     {
       key: "product",
@@ -654,9 +668,17 @@ export function ProductsPage() {
 
           <DeleteDialog
             title={`Delete ${item.name}?`}
-            onConfirm={() => {
-              setProducts(products.filter((product) => product.id !== item.id));
-              toast.success("Product deleted");
+                       onConfirm={() => {
+              void (async () => {
+                try {
+                  await deleteProduct(item.id);
+                  toast.success("Product deleted successfully.");
+                } catch (err: any) {
+                  toast.error(
+                    err?.message || "Could not delete this product. Please try again.",
+                  );
+                }
+              })();
             }}
           >
             <Button
@@ -688,9 +710,7 @@ export function ProductsPage() {
       />
       <div className="mb-4 flex flex-col gap-3 rounded-xl border border-border/75 bg-card/60 p-3 sm:flex-row sm:items-center">
         <div className="relative min-w-[190px] flex-1">
-          <label htmlFor="product-search">
-  Search Products
-</label>
+          <label htmlFor="product-search">Search Products</label>
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
@@ -796,9 +816,9 @@ export function ProductsPage() {
       )}
       {view === "table" ? (
         <DataTable
-  rows={filtered}
-  searchText={`${search}|${family}|${category}|${subCategory}`}
-  columns={columns}
+          rows={filtered}
+          searchText={`${search}|${family}|${category}|${subCategory}`}
+          columns={columns}
           onRowClick={(product) =>
             void navigate({ to: "/admin/products/$productId", params: { productId: product.id } })
           }
@@ -862,8 +882,8 @@ export function ProductNewPage() {
   return <ProductsPage />;
 }
 export function ProductDetailPage() {
-  const { products, setProducts } = useAdmin();
-  const pathname = useLocation().pathname;
+  const { products, saveProduct } = useAdmin();
+    const pathname = useLocation().pathname;
   const id = pathname.split("/").at(-1);
   const product = products.find((item) => item.id === id);
   const [editor, setEditor] = useState(false);
@@ -934,10 +954,17 @@ export function ProductDetailPage() {
       {editor && (
         <ProductEditor
           product={product}
-          onSave={(updated) => {
-            setProducts(products.map((entry) => (entry.id === updated.id ? updated : entry)));
-            setEditor(false);
-            toast.success("Product updated");
+                   onSave={async (updated) => {
+            try {
+              await saveProduct(updated);
+              setEditor(false);
+              toast.success("Product updated successfully.");
+            } catch (err: any) {
+              toast.error(
+                err?.message || "Could not update this product. Please try again.",
+              );
+              throw err;
+            }
           }}
           onClose={() => setEditor(false)}
         />
@@ -1139,23 +1166,84 @@ export function CategoriesPage() {
     </>
   );
 }
-
+function mapServerOrder(o: any): Order {
+  return {
+    ...o,
+    createdAt: new Date(o.createdAt).toISOString(),
+    updatedAt: new Date(o.updatedAt ?? o.createdAt).toISOString(),
+    coupon: o.coupon ?? undefined,
+    items: (o.items ?? []).map((i: any) => ({
+      ...i,
+      subCategory: i.subCategory ?? undefined,
+      discountPct: Number(i.discountPct ?? 0),
+    })),
+    statusHistory: (o.statusHistory ?? []).map((h: any) => ({
+      status: h.status,
+      date: new Date(h.date).toISOString(),
+      ...(h.note ? { note: h.note } : {}),
+    })),
+  } as Order;
+}
 export function OrdersPage() {
-  const { orders } = useAdmin();
-  // const navigate = useNavigate();
+  const PAGE_SIZE = 8;
+
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [family, setFamily] = useState("all");
   const [mode, setMode] = useState("all");
-  const filtered = orders.filter(
-    (order) =>
-      `${order.id} ${order.customerName} ${order.customerEmail}`
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
-      (status === "all" || order.status === status) &&
-      (family === "all" || order.items.some((item) => item.family === family)) &&
-      (mode === "all" || order.payMode === mode),
-  );
+  const [page, setPage] = useState(0); // 0-based for DataTable
+
+  const [rows, setRows] = useState<Order[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+
+  // Debounce search so we don't hit API on every keypress
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  // Reset to first page when any filter changes
+  useEffect(() => {
+    setPage(0);
+  }, [debouncedSearch, status, family, mode]);
+
+  const loadOrders = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await callBackendApi<{
+        orders: any[];
+        total: number;
+        page: number;
+        pageSize: number;
+        totalPages: number;
+      }>("admin.orders.list", {
+        page: page + 1, // API is 1-based
+        pageSize: PAGE_SIZE,
+        search: debouncedSearch || undefined,
+        status,
+        family,
+        mode,
+      });
+
+      const list = Array.isArray(res?.orders) ? res.orders.map(mapServerOrder) : [];
+      setRows(list);
+      setTotal(typeof res?.total === "number" ? res.total : list.length);
+    } catch (err) {
+      console.error(err);
+      toast.error("Could not load orders");
+      setRows([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, debouncedSearch, status, family, mode]);
+
+  useEffect(() => {
+    void loadOrders();
+  }, [loadOrders]);
+
   return (
     <>
       <PageHeader
@@ -1169,20 +1257,37 @@ export function OrdersPage() {
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search order or customer"
         />
-        <FilterSelect value={status} onChange={setStatus} options={["all", ...statuses]} />
+        <FilterSelect
+          value={status}
+          onChange={setStatus}
+          options={["all", ...statuses]}
+        />
         <FilterSelect
           value={family}
           onChange={setFamily}
           options={["all", "customisable", "readymade"]}
         />
-        <FilterSelect value={mode} onChange={setMode} options={["all", "full", "advance"]} />
+        <FilterSelect
+          value={mode}
+          onChange={setMode}
+          options={["all", "full", "advance"]}
+        />
       </div>
+
+      {loading ? (
+        <p className="mb-2 text-xs text-muted-foreground">Loading orders…</p>
+      ) : null}
+
       <DataTable
-        rows={filtered}
-        searchText={search}
-        // onRowClick={(order) =>
-        //   void navigate({ to: "/admin/orders/$orderId", params: { orderId: order.id } })
-        // }
+        rows={rows}
+        allRows={rows}
+        searchText={`${debouncedSearch}|${status}|${family}|${mode}`}
+        serverTotal={total}
+        serverPage={page}
+        onServerPageChange={setPage}
+        pageSize={PAGE_SIZE}
+        emptyTitle="No matching orders"
+        emptyDetail="Try changing status, family, payment mode, or search."
         columns={[
           {
             key: "id",
@@ -1202,7 +1307,9 @@ export function OrdersPage() {
           {
             key: "family",
             label: "Family",
-            render: (order) => <FamilyBadge family={order.items[0]?.family ?? "customisable"} />,
+            render: (order) => (
+              <FamilyBadge family={order.items[0]?.family ?? "customisable"} />
+            ),
           },
           {
             key: "date",
@@ -1229,16 +1336,21 @@ export function OrdersPage() {
             render: (order) => <StatusBadge status={order.status} />,
           },
           {
-  key: "actions",
-  label: "Actions",
-  render: (order) => (
-    <Link to="/admin/orders/$orderId" params={{ orderId: order.id }}>
-      <Button variant="ghost" size="icon" className="size-8" aria-label={`View order ${order.id}`}>
-        <Eye className="size-4" />
-      </Button>
-    </Link>
-  ),
-},
+            key: "actions",
+            label: "Actions",
+            render: (order) => (
+              <Link to="/admin/orders/$orderId" params={{ orderId: order.id }}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  aria-label={`View order ${order.id}`}
+                >
+                  <Eye className="size-4" />
+                </Button>
+              </Link>
+            ),
+          },
         ]}
       />
     </>
@@ -1278,11 +1390,13 @@ function buildRosterCsv(item: OrderItem): string {
   if (item.sizeBreakdown?.length) {
     for (const s of item.sizeBreakdown) {
       const count = Math.max(s.qty, s.names?.length ?? 0, s.numbers?.length ?? 0);
-      for (let i = 0; i < count; i++) rows.push([n++, s.size, s.names?.[i] ?? "", s.numbers?.[i] ?? ""]);
+      for (let i = 0; i < count; i++)
+        rows.push([n++, s.size, s.names?.[i] ?? "", s.numbers?.[i] ?? ""]);
     }
   } else {
     const count = Math.max(item.names?.length ?? 0, item.numbers?.length ?? 0);
-    for (let i = 0; i < count; i++) rows.push([n++, item.size, item.names?.[i] ?? "", item.numbers?.[i] ?? ""]);
+    for (let i = 0; i < count; i++)
+      rows.push([n++, item.size, item.names?.[i] ?? "", item.numbers?.[i] ?? ""]);
   }
   // BOM + CRLF so Excel opens it as a normal table
   return "\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
@@ -1293,17 +1407,17 @@ export function OrderDetailPage() {
   const order = orders.find((item) => item.id === id);
   const [note, setNote] = useState("");
   if (!order)
-  return (
-    <>
-      <PageHeader title="Order not found" description="This order is not in the demo record." />
-      <Link to="/admin/orders">
-        <Button variant="outline">
-          <ArrowLeft className="size-4" />
-          Back to orders
-        </Button>
-      </Link>
-    </>
-  );
+    return (
+      <>
+        <PageHeader title="Order not found" description="This order is not in the demo record." />
+        <Link to="/admin/orders">
+          <Button variant="outline">
+            <ArrowLeft className="size-4" />
+            Back to orders
+          </Button>
+        </Link>
+      </>
+    );
   const custom = order.items.some((item) => item.family === "customisable");
   const saveFile = (name: string, data: string) => {
     const anchor = document.createElement("a");
@@ -1319,7 +1433,7 @@ export function OrderDetailPage() {
     pdf.setFontSize(11);
     pdf.text(`Order ${order.id} · ${order.customerName}`, 15, 28);
     let y = 42;
-        for (const item of order.items) {
+    for (const item of order.items) {
       pdf.text(`${item.productName} · total ${item.quantity}`, 15, y);
       y += 7;
       if (item.sizeBreakdown && item.sizeBreakdown.length > 0) {
@@ -1387,13 +1501,13 @@ export function OrderDetailPage() {
   };
   return (
     <>
-    <Link
-      to="/admin/orders"
-      className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-    >
-      <ArrowLeft className="size-4" />
-      Back to orders
-    </Link>
+      <Link
+        to="/admin/orders"
+        className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="size-4" />
+        Back to orders
+      </Link>
       <PageHeader
         title={`Order ${order.id}`}
         description={`${order.customerName} · placed ${new Date(order.createdAt).toLocaleString("en-IN")}`}
@@ -1447,7 +1561,7 @@ export function OrderDetailPage() {
                           {item.printType ?? "Sublimation Print"}
                         </span>
                       </p>
-                                          <div className="text-xs sm:col-span-2">
+                      <div className="text-xs sm:col-span-2">
                         <p className="mb-1 font-medium">Quantity / size</p>
                         {item.sizeBreakdown && item.sizeBreakdown.length > 0 ? (
                           <ul className="space-y-1 text-muted-foreground">
@@ -1490,7 +1604,7 @@ export function OrderDetailPage() {
                           {item.discountPct ?? 0}%
                         </span>
                       </p>
-                                           {!(item.sizeBreakdown && item.sizeBreakdown.length > 0) && item.names && (
+                      {!(item.sizeBreakdown && item.sizeBreakdown.length > 0) && item.names && (
                         <p className="text-xs sm:col-span-2">
                           Names{" "}
                           <span className="text-muted-foreground">{item.names.join(", ")}</span>
@@ -1545,71 +1659,94 @@ export function OrderDetailPage() {
                         </span>
                       </p> */}
                       <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
-  {/* LOGO CARD */}
-  <div className="flex items-center gap-3 rounded-xl border border-admin-blue/25 bg-admin-blue/5 p-3">
-    <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40">
-      {item.logoDataUrl ? (
-        <img src={item.logoDataUrl} alt="Customer logo" className="size-full object-contain p-1" />
-      ) : (
-        <ImagePlus className="size-5 text-muted-foreground" />
-      )}
-    </div>
-    <div className="min-w-0 flex-1">
-      <p className="text-xs font-semibold">Customer logo / design</p>
-      <p className="text-[11px] text-muted-foreground">
-        {item.logoDataUrl ? "Ready for printing" : "No logo uploaded"}
-      </p>
-      <Button
-        size="sm"
-        className="mt-2 h-8"
-        disabled={!item.logoDataUrl}
-        onClick={() =>
-          saveAny(item.logoDataUrl ?? "", `${order.id}-logo.${imageExt(item.logoDataUrl ?? "")}`)
-        }
-      >
-        <Download className="size-3.5" /> Download logo
-      </Button>
-    </div>
-  </div>
+                        {/* LOGO CARD */}
+                        <div className="flex items-center gap-3 rounded-xl border border-admin-blue/25 bg-admin-blue/5 p-3">
+                          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40">
+                            {item.logoDataUrl ? (
+                              <img
+                                src={item.logoDataUrl}
+                                alt="Customer logo"
+                                className="size-full object-contain p-1"
+                              />
+                            ) : (
+                              <ImagePlus className="size-5 text-muted-foreground" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold">Customer logo / design</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {item.logoDataUrl ? "Ready for printing" : "No logo uploaded"}
+                            </p>
+                            <Button
+                              size="sm"
+                              className="mt-2 h-8"
+                              disabled={!item.logoDataUrl}
+                              onClick={() =>
+                                saveAny(
+                                  item.logoDataUrl ?? "",
+                                  `${order.id}-logo.${imageExt(item.logoDataUrl ?? "")}`,
+                                )
+                              }
+                            >
+                              <Download className="size-3.5" /> Download logo
+                            </Button>
+                          </div>
+                        </div>
 
-  {/* ROSTER CARD */}
-  <div className="flex items-center gap-3 rounded-xl border border-admin-lime/25 bg-admin-lime/5 p-3">
-    <div className="flex size-16 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
-      <FileSpreadsheet className="size-6 text-admin-lime" />
-    </div>
-    <div className="min-w-0 flex-1">
-      <p className="text-xs font-semibold">Team roster (names & numbers)</p>
-      <p className="truncate text-[11px] text-muted-foreground">
-        {item.rosterFile?.name ?? (item.names?.length || item.sizeBreakdown?.some((s) => s.names?.length) ? "Entered by customer" : "No roster provided")}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          className="h-8"
-          disabled={!(item.names?.length || item.sizeBreakdown?.some((s) => s.names?.length))}
-          onClick={() =>
-            saveBlob(
-              new Blob([buildRosterCsv(item)], { type: "text/csv;charset=utf-8" }),
-              `${order.id}-roster.csv`,
-            )
-          }
-        >
-          <Download className="size-3.5" /> Download CSV
-        </Button>
-        {item.rosterFile?.dataUrl ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8"
-            onClick={() => saveAny(item.rosterFile?.dataUrl ?? "", item.rosterFile?.name ?? "roster")}
-          >
-            Original file
-          </Button>
-        ) : null}
-      </div>
-    </div>
-  </div>
-</div>
+                        {/* ROSTER CARD */}
+                        <div className="flex items-center gap-3 rounded-xl border border-admin-lime/25 bg-admin-lime/5 p-3">
+                          <div className="flex size-16 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
+                            <FileSpreadsheet className="size-6 text-admin-lime" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold">Team roster (names & numbers)</p>
+                            <p className="truncate text-[11px] text-muted-foreground">
+                              {item.rosterFile?.name ??
+                                (item.names?.length ||
+                                item.sizeBreakdown?.some((s) => s.names?.length)
+                                  ? "Entered by customer"
+                                  : "No roster provided")}
+                            </p>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              <Button
+                                size="sm"
+                                className="h-8"
+                                disabled={
+                                  !(
+                                    item.names?.length ||
+                                    item.sizeBreakdown?.some((s) => s.names?.length)
+                                  )
+                                }
+                                onClick={() =>
+                                  saveBlob(
+                                    new Blob([buildRosterCsv(item)], {
+                                      type: "text/csv;charset=utf-8",
+                                    }),
+                                    `${order.id}-roster.csv`,
+                                  )
+                                }
+                              >
+                                <Download className="size-3.5" /> Download CSV
+                              </Button>
+                              {item.rosterFile?.dataUrl ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8"
+                                  onClick={() =>
+                                    saveAny(
+                                      item.rosterFile?.dataUrl ?? "",
+                                      item.rosterFile?.name ?? "roster",
+                                    )
+                                  }
+                                >
+                                  Original file
+                                </Button>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2582,7 +2719,6 @@ export function CouponsPage() {
     </>
   );
 }
-
 
 export function ShowcasePage() {
   const { showcase, setShowcase } = useAdmin();
