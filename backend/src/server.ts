@@ -126,7 +126,8 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify(result ?? { success: true }));
       } catch (error: any) {
         console.error("RPC Error:", error);
-        res.writeHead(400, { "Content-Type": "application/json" });
+       const status = String(error?.message || "").startsWith("Unauthorized") ? 401 : 400;
+res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ message: error.message || "An unexpected error occurred." }));
       }
     });

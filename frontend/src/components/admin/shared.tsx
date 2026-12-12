@@ -511,6 +511,11 @@ export function DataTable<T>({
   onRowClick,
   emptyTitle = "No matching records",
   emptyDetail = "Try changing the filters or search terms.",
+  // Server pagination (optional)
+  serverTotal,
+  serverPage,
+  onServerPageChange,
+  pageSize: pageSizeProp = 8,
 }: {
   columns: Array<{
     key: string;
@@ -525,10 +530,35 @@ export function DataTable<T>({
   onRowClick?: (row: T) => void;
   emptyTitle?: string;
   emptyDetail?: string;
+  /** When set, pagination is controlled by the parent (server-side). */
+  serverTotal?: number;
+  serverPage?: number; // 0-based for UI consistency
+  onServerPageChange?: (page: number) => void;
+  pageSize?: number;
 }) {
-  const [page, setPage] = useState(0);
-  const pageSize = 8;
-  const shown = useMemo(() => rows.slice(page * pageSize, (page + 1) * pageSize), [page, rows]);
+    const isServer = typeof serverTotal === "number" && onServerPageChange != null;
+  const [clientPage, setClientPage] = useState(0);
+  const page = isServer ? (serverPage ?? 0) : clientPage;
+  const pageSize = pageSizeProp;
+
+  const totalRecords = isServer ? serverTotal! : rows.length;
+  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+
+  // Always pass a number (works for both client + server mode)
+  const goToPage = (next: number) => {
+    const clamped = Math.max(0, Math.min(totalPages - 1, next));
+    if (isServer) {
+      onServerPageChange!(clamped);
+    } else {
+      setClientPage(clamped);
+    }
+  };
+
+  // Server already sent one page → show all rows; client mode still slices
+  const shown = useMemo(
+    () => (isServer ? rows : rows.slice(page * pageSize, (page + 1) * pageSize)),
+    [isServer, page, pageSize, rows],
+  );
   const exportCsv = (records: T[], scope: "filtered" | "all") => {
     const csvCell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
     const csv = [
@@ -559,11 +589,13 @@ export function DataTable<T>({
     URL.revokeObjectURL(url);
     toast.success(`${scope === "all" ? "All" : "Filtered"} data exported`);
   };
-  useEffect(() => setPage(0), [searchText]);
-  return (
+  useEffect(() => {
+    if (!isServer) setClientPage(0);
+  }, [searchText, isServer]);
+    return (
     <div className="overflow-hidden rounded-xl border border-border/75 bg-card/75">
       <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
-        <p className="text-xs text-muted-foreground">{rows.length} records</p>
+       <p className="text-xs text-muted-foreground">{totalRecords} records</p>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm">
@@ -631,16 +663,16 @@ export function DataTable<T>({
           </Table>
           <div className="flex items-center justify-between border-t border-border/70 px-4 py-3">
             <span className="text-xs text-muted-foreground">
-              Page {page + 1} of {Math.max(1, Math.ceil(rows.length / pageSize))}
+              Page {page + 1} of {totalPages}
             </span>
             <div className="flex gap-1">
-              <Button
+                        <Button
                 variant="outline"
                 size="icon"
                 className="size-8"
                 aria-label="Previous page"
                 disabled={page === 0}
-                onClick={() => setPage((current) => Math.max(0, current - 1))}
+                onClick={() => goToPage(page - 1)}
               >
                 <ChevronLeft className="size-4" />
               </Button>
@@ -649,12 +681,8 @@ export function DataTable<T>({
                 size="icon"
                 className="size-8"
                 aria-label="Next page"
-                disabled={(page + 1) * pageSize >= rows.length}
-                onClick={() =>
-                  setPage((current) =>
-                    Math.min(Math.max(0, Math.ceil(rows.length / pageSize) - 1), current + 1),
-                  )
-                }
+                disabled={page + 1 >= totalPages}
+                onClick={() => goToPage(page + 1)}
               >
                 <ChevronRight className="size-4" />
               </Button>
@@ -795,7 +823,7 @@ export function ProductEditor({
 }: {
   product?: Product | undefined;
   initialDraft?: Product | undefined;
-  onSave: (product: Product) => void;
+    onSave: (product: Product) => void | Promise<void>;
   onClose: () => void;
 }) {
   const { categories } = useAdmin();
@@ -823,6 +851,8 @@ export function ProductEditor({
         active: true,
       },
   );
+    const [codeError, setCodeError] = useState("");
+  const [saving, setSaving] = useState(false);
   const selected = categories.find((category) => category.slug === draft.category);
   const availableSubs = selected?.subcategories ?? [];
   const readymade = draft.family === "readymade";
@@ -840,19 +870,34 @@ export function ProductEditor({
         ...(category.subcategories[0] ? { subCategory: category.subcategories[0].slug } : {}),
       };
     });
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setCodeError("");
     if (
       !draft.name.trim() ||
+      !draft.code.trim() ||
       draft.mrp < draft.price ||
       !selected ||
       (availableSubs.length > 0 && !draft.subCategory)
     ) {
-      toast.error("Check the required fields and pricing.");
+      toast.error("Please fill in the required fields and check the price / MRP.");
       return;
     }
-    onSave(draft);
-    onClose();
+    setSaving(true);
+    try {
+      await onSave(draft);
+      // Parent closes the form only on success (setEditing(null) / setEditor(false))
+    } catch (err: any) {
+      const msg =
+        err?.message ||
+        "Could not save this product. Please check the product code and try again.";
+      if (msg.toLowerCase().includes("product code") || msg.toLowerCase().includes("already used")) {
+        setCodeError(msg);
+      }
+      // Do not call onClose() — form stays open
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <Dialog
@@ -875,13 +920,27 @@ export function ProductEditor({
               placeholder="e.g. Aero Match Jersey"
             />
           </Field>
-          <Field label="Product code">
+                 <Field label="Product code" required>
             <Input
               value={draft.code}
-              onChange={(event) => update("code", event.target.value.toUpperCase())}
+              onChange={(event) => {
+                setCodeError("");
+                update("code", event.target.value.toUpperCase());
+              }}
               required
+              aria-invalid={Boolean(codeError)}
             />
+            {codeError ? (
+              <p className="mt-1 text-xs text-destructive" role="alert">
+                {codeError}
+              </p>
+            ) : (
+              <p className="mt-1 text-[10px] text-muted-foreground">
+                Must be unique. Example: JF-AERO-01
+              </p>
+            )}
           </Field>
+
           <Field label="Category" required>
             <Select
               value={draft.category}
@@ -1043,11 +1102,12 @@ export function ProductEditor({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
+                       <Button
               type="submit"
+              disabled={saving}
               className="bg-admin-blue text-primary-foreground hover:opacity-90"
             >
-              Save product
+              {saving ? "Saving…" : "Save product"}
             </Button>
           </DialogFooter>
         </form>

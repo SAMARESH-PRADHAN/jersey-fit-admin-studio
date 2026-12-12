@@ -75,6 +75,12 @@ export async function callBackendApi<T = any>(
     });
 
     if (!response.ok) {
+      if (response.status === 401 && authToken && typeof window !== "undefined") {
+  window.localStorage.removeItem("jf_admin_session");
+  if (!window.location.pathname.startsWith("/admin/login")) {
+    window.location.href = "/admin/login";
+  }
+}
       const errorBody = await response.json().catch(() => ({ message: "Unknown server error" }));
       throw new Error(errorBody.message || `Request failed with status ${response.status}`);
     }

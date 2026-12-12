@@ -9,9 +9,11 @@ import {
   timestamp,
   uuid,
   varchar,
+  index,
 } from "drizzle-orm/pg-core";
 import { customers } from "./customers.js";
 import { productFamilyEnum, products } from "./catalog.js";
+
 
 export type OrderStatus =
   | "Placed"
@@ -69,7 +71,13 @@ export const orders = pgTable("orders", {
   demo: boolean("demo").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
+},(t) => [
+    index("orders_customer_email_idx").on(t.customerEmail),
+    index("orders_user_id_idx").on(t.userId),
+    index("orders_created_at_idx").on(t.createdAt),
+    index("orders_updated_at_idx").on(t.updatedAt),
+    index("orders_status_idx").on(t.status),
+  ],);
 
 export const orderItems = pgTable("order_items", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -100,7 +108,8 @@ export const orderItems = pgTable("order_items", {
   note: text("note"),
   discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).default("0").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+},
+(t) => [index("order_items_order_id_idx").on(t.orderId)],);
 
 export const orderStatusHistory = pgTable("order_status_history", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -110,4 +119,5 @@ export const orderStatusHistory = pgTable("order_status_history", {
   status: orderStatusEnum("status").notNull(),
   date: timestamp("date", { withTimezone: true }).defaultNow().notNull(),
   note: text("note"),
-});
+},
+(t) => [index("order_status_history_order_id_idx").on(t.orderId)],);

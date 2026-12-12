@@ -84,6 +84,9 @@ case "storefront.payBalance": {
       case "storefront.getCustomerOrders":
         return await OrderService.getCustomerOrders(params.email || params.userId);
 
+            case "storefront.getCustomerOrdersMeta":
+        return await OrderService.getCustomerOrdersMeta(params.email || params.userId);
+
       case "storefront.listShowcase":
         return await SettingsService.listShowcase();
 
@@ -316,7 +319,9 @@ case "storefront.payBalance": {
       case "admin.orders.list":
         requireAdmin();
         return await OrderService.listOrders(params);
-
+      case "admin.orders.meta":
+        requireAdmin();
+        return await OrderService.getOrdersMeta(params);
       case "admin.orders.get":
         requireAdmin();
         return await OrderService.getOrder(params.id);
