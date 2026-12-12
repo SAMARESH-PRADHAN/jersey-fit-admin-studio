@@ -1,72 +1,22 @@
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 import {
-  Activity,
-  ArrowLeft,
-  ArrowDownRight,
-  ArrowUpRight,
-  BarChart3,
-  Check,
-  ChevronRight,
-  CircleDollarSign,
-  Clock3,
-  CreditCard,
-  Download,
-  Eye,
-  FileText,
-  Gift,
-  ImagePlus,
-  Package,
-  Pencil,
-  Plus,
-  Search,
-  ShoppingBag,
-  SlidersHorizontal,
-  Sparkles,
-  Tag,
-  Trash2,
-  TrendingUp,
-  Truck,
-  Users,
-  Wallet,
-  FileSpreadsheet,
+  Activity, ArrowLeft, ArrowDownRight, ArrowUpRight, BarChart3, Check, ChevronRight, CircleDollarSign,
+  Clock3, CreditCard, Download, Eye, FileText, Gift, ImagePlus, Package, Pencil, Plus, Search,
+  ShoppingBag, SlidersHorizontal, Sparkles, Tag, Trash2, TrendingUp, Truck, Users, Wallet, FileSpreadsheet,
 } from "lucide-react";
 import { useAdmin } from "@/store/admin";
 import { getCategories } from "@/lib/catalog";
 import { DEFAULT_SETTINGS } from "@/store/admin";
 import { KEYS } from "@/lib/storage";
 import {
-  AdminLogin,
-  DataTable,
-  DeleteDialog,
-  EmptyState,
-  FamilyBadge,
-  formatMoney,
-  ImageUpload,
-  PageHeader,
-  ProductEditor,
-  SectionTabs,
-  ShowcaseEditor,
-  StatCard,
-  StatusBadge,
-} from "@/components/admin/shared";
+  AdminLogin, DataTable, type DataTableColumn,
+  DeleteDialog, EmptyState, FamilyBadge, formatDateTime, formatMoney, ImageUpload, PageHeader, ProductEditor, SectionTabs, ShowcaseEditor,
+ StatCard, StatusBadge} from "@/components/admin/shared";
 // import { RuleEditor } from "@/components/admin/rule-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,27 +37,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import type {
-  AdminSettings,
-  CategoryRegistryItem,
-  Coupon,
-  Order,
-  OrderStatus,
-  Product,
-  ProductFamily,
-  ProductSection,
-  ShowcaseCustomer,
-  OrderItem,
+  AdminSettings, CategoryRegistryItem, Coupon, Order, OrderStatus, Product, ProductFamily, ProductSection, ShowcaseCustomer, OrderItem,
 } from "@/types";
 import { callBackendApi } from "@/lib/api-client";
+import { downloadExcel } from "@/lib/excel-export";
+import { downloadInvoice, toInvoiceOrder } from "@/lib/invoice";
+import { downloadProductionSheet } from "@/lib/production-sheet";
 
 const COLORS = [
   "var(--admin-blue)",
@@ -430,33 +367,54 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="p-0">
             <DataTable
-              rows={periodOrders.slice(0, 8)}
-              columns={[
-                {
-                  key: "id",
-                  label: "Order",
-                  render: (item) => <span className="font-semibold">{item.id}</span>,
-                },
-                {
-                  key: "customer",
-                  label: "Customer",
-                  render: (item) => <span>{item.customerName}</span>,
-                },
-                {
-                  key: "family",
-                  label: "Family",
-                  render: (item) => (
-                    <FamilyBadge family={item.items[0]?.family ?? "customisable"} />
-                  ),
-                },
-                { key: "total", label: "Total", render: (item) => formatMoney(item.total) },
-                {
-                  key: "status",
-                  label: "Status",
-                  render: (item) => <StatusBadge status={item.status} />,
-                },
-              ]}
-            />
+  rows={periodOrders.slice(0, 8)}
+  allRows={periodOrders}
+  exportName="dashboard-orders"
+  exportTitle="Dashboard · Orders in this period"
+  columns={[
+    {
+      key: "id",
+      label: "Order",
+      render: (item) => <span className="font-semibold">{item.id}</span>,
+    },
+    {
+      key: "date",
+      label: "Date",
+      exportOnly: true,
+      render: () => null,
+      exportValue: (item) => item.createdAt,
+      exportType: "date",
+    },
+    {
+      key: "customer",
+      label: "Customer",
+      render: (item) => <span>{item.customerName}</span>,
+      exportValue: (item) => item.customerName,
+    },
+    {
+      key: "family",
+      label: "Family",
+      render: (item) => (
+        <FamilyBadge family={item.items[0]?.family ?? "customisable"} />
+      ),
+      exportValue: (item) => item.items[0]?.family ?? "customisable",
+      exportType: "status",
+    },
+    {
+      key: "total",
+      label: "Total",
+      render: (item) => formatMoney(item.total),
+      exportType: "money",
+      exportTotal: true,
+    },
+    {
+      key: "status",
+      label: "Status",
+      render: (item) => <StatusBadge status={item.status} />,
+      exportType: "status",
+    },
+  ]}
+/>
           </CardContent>
         </Card>
         <Card className="admin-panel">
@@ -571,131 +529,166 @@ export function ProductsPage() {
     }
   };
 
-  const columns = [
-    {
-      key: "product",
-      label: "Product",
-      render: (item: Product) => (
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
-            {item.images[0] ? (
-              <img src={item.images[0]} alt="" className="size-full object-cover" />
-            ) : (
-              <Package className="size-4 text-muted-foreground" />
-            )}
-          </div>
-          <div>
-            <p className="font-semibold">{item.name}</p>
-            <p className="text-[10px] text-muted-foreground">{item.code}</p>
-          </div>
+ const columns: DataTableColumn<Product>[] = [
+  {
+    key: "code",
+    label: "Code",
+    exportOnly: true,
+    render: () => null,
+  },
+  {
+    key: "product",
+    label: "Product",
+    exportValue: (item) => item.name,
+    render: (item: Product) => (
+      <div className="flex items-center gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
+          {item.images[0] ? (
+            <img src={item.images[0]} alt="" className="size-full object-cover" />
+          ) : (
+            <Package className="size-4 text-muted-foreground" />
+          )}
         </div>
-      ),
-    },
-    {
-      key: "family",
-      label: "Family",
-      render: (item: Product) => <FamilyBadge family={item.family} />,
-    },
-    {
-      key: "section",
-      label: "Section",
-      render: (item: Product) => <span className="text-xs">{item.section}</span>,
-    },
-    {
-      key: "category",
-      label: "Category",
-      render: (item: Product) => (
-        <span className="text-xs">
-          {item.category}
-          {item.subCategory ? ` · ${item.subCategory}` : ""}
+        <div>
+          <p className="font-semibold">{item.name}</p>
+          <p className="text-[10px] text-muted-foreground">{item.code}</p>
+        </div>
+      </div>
+    ),
+  },
+  {
+    key: "family",
+    label: "Family",
+    render: (item: Product) => <FamilyBadge family={item.family} />,
+    exportType: "status",
+  },
+  {
+    key: "section",
+    label: "Section",
+    render: (item: Product) => <span className="text-xs">{item.section}</span>,
+  },
+  {
+    key: "category",
+    label: "Category",
+    exportValue: (item) =>
+      item.subCategory ? `${item.category} · ${item.subCategory}` : item.category,
+    render: (item: Product) => (
+      <span className="text-xs">
+        {item.category}
+        {item.subCategory ? ` · ${item.subCategory}` : ""}
+      </span>
+    ),
+  },
+  {
+    key: "price",
+    label: "Price / MRP",
+    exportType: "money",
+    render: (item: Product) => (
+      <span className="font-medium">
+        {formatMoney(item.price)}{" "}
+        <span className="text-xs text-muted-foreground line-through">
+          {formatMoney(item.mrp)}
         </span>
-      ),
-    },
-    {
-      key: "price",
-      label: "Price / MRP",
-      render: (item: Product) => (
-        <span className="font-medium">
-          {formatMoney(item.price)}{" "}
-          <span className="text-xs text-muted-foreground line-through">
-            {formatMoney(item.mrp)}
-          </span>
-          <Badge
-            variant="outline"
-            className="ml-2 border-admin-lime/20 bg-admin-lime/10 text-admin-lime"
-          >
-            {percentDiscount(item)}% off
-          </Badge>
-        </span>
-      ),
-    },
-    {
-      key: "moq",
-      label: "MOQ",
-      render: (item: Product) => (
-        <span>{item.family === "customisable" ? "5 pcs" : "1–3 pcs"}</span>
-      ),
-    },
-    {
-      key: "actions",
-      label: "Actions",
-      render: (item: Product) => (
-        <div className="flex gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
-            aria-label={`Edit ${item.name}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              setEditing(item);
-            }}
-          >
-            <Pencil className="size-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
-            aria-label={`Duplicate ${item.name}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              openCopy(item);
-            }}
-          >
-            <FileText className="size-3.5" />
-          </Button>
+        <Badge
+          variant="outline"
+          className="ml-2 border-admin-lime/20 bg-admin-lime/10 text-admin-lime"
+        >
+          {percentDiscount(item)}% off
+        </Badge>
+      </span>
+    ),
+  },
+  {
+    key: "mrp",
+    label: "MRP",
+    exportOnly: true,
+    exportType: "money",
+    render: () => null,
+  },
+  {
+    key: "discount",
+    label: "Discount %",
+    exportOnly: true,
+    exportType: "percent",
+    exportValue: (item) => percentDiscount(item),
+    render: () => null,
+  },
+  {
+    key: "moq",
+    label: "MOQ",
+    exportValue: (item) => (item.family === "customisable" ? "5 pcs" : "1–3 pcs"),
+    render: (item: Product) => (
+      <span>{item.family === "customisable" ? "5 pcs" : "1–3 pcs"}</span>
+    ),
+  },
+  {
+    key: "active",
+    label: "Status",
+    exportOnly: true,
+    exportType: "status",
+    exportValue: (item) => (item.active ? "Active" : "Paused"),
+    render: () => null,
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    render: (item: Product) => (
+      <div className="flex gap-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8"
+          aria-label={`Edit ${item.name}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            setEditing(item);
+          }}
+        >
+          <Pencil className="size-3.5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8"
+          aria-label={`Duplicate ${item.name}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            openCopy(item);
+          }}
+        >
+          <FileText className="size-3.5" />
+        </Button>
 
-          <DeleteDialog
-            title={`Delete ${item.name}?`}
-                       onConfirm={() => {
-              void (async () => {
-                try {
-                  await deleteProduct(item.id);
-                  toast.success("Product deleted successfully.");
-                } catch (err: any) {
-                  toast.error(
-                    err?.message || "Could not delete this product. Please try again.",
-                  );
-                }
-              })();
-            }}
+        <DeleteDialog
+          title={`Delete ${item.name}?`}
+          onConfirm={() => {
+            void (async () => {
+              try {
+                await deleteProduct(item.id);
+                toast.success("Product deleted successfully.");
+              } catch (err: any) {
+                toast.error(
+                  err?.message || "Could not delete this product. Please try again.",
+                );
+              }
+            })();
+          }}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8 text-destructive"
+            aria-label={`Delete ${item.name}`}
+            onClick={(event) => event.stopPropagation()}
           >
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-8 text-destructive"
-              aria-label={`Delete ${item.name}`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
-          </DeleteDialog>
-        </div>
-      ),
-    },
-  ];
+            <Trash2 className="size-3.5" />
+          </Button>
+        </DeleteDialog>
+      </div>
+    ),
+  },
+];
   return (
     <>
       <PageHeader
@@ -815,14 +808,17 @@ export function ProductsPage() {
         </div>
       )}
       {view === "table" ? (
-        <DataTable
-          rows={filtered}
-          searchText={`${search}|${family}|${category}|${subCategory}`}
-          columns={columns}
-          onRowClick={(product) =>
-            void navigate({ to: "/admin/products/$productId", params: { productId: product.id } })
-          }
-        />
+    <DataTable
+  rows={filtered}
+  allRows={products}
+  exportName="products"
+  exportTitle="Products catalogue"
+  searchText={`${search}|${family}|${category}|${subCategory}`}
+  columns={columns}
+  onRowClick={(product) =>
+    void navigate({ to: "/admin/products/$productId", params: { productId: product.id } })
+  }
+/>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((product) => (
@@ -1243,7 +1239,26 @@ export function OrdersPage() {
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
-
+// The table only holds one page (8 rows). For Excel, walk every page
+// of 50 (the backend maximum) so the file has all matching orders.
+const loadOrdersForExport = useCallback(
+  async (scope: "filtered" | "all") => {
+    const filters =
+      scope === "all" ? {} : { search: debouncedSearch || undefined, status, family, mode };
+    const all: Order[] = [];
+    for (let p = 1; ; p++) {
+      const res = await callBackendApi<{ orders: any[]; totalPages: number }>(
+        "admin.orders.list",
+        { ...filters, page: p, pageSize: 50 },
+      );
+      const list = Array.isArray(res?.orders) ? res.orders.map(mapServerOrder) : [];
+      all.push(...list);
+      if (list.length === 0 || p >= (res?.totalPages ?? 1)) break;
+    }
+    return all;
+  },
+  [debouncedSearch, status, family, mode],
+);
   return (
     <>
       <PageHeader
@@ -1279,80 +1294,141 @@ export function OrdersPage() {
       ) : null}
 
       <DataTable
-        rows={rows}
-        allRows={rows}
-        searchText={`${debouncedSearch}|${status}|${family}|${mode}`}
-        serverTotal={total}
-        serverPage={page}
-        onServerPageChange={setPage}
-        pageSize={PAGE_SIZE}
-        emptyTitle="No matching orders"
-        emptyDetail="Try changing status, family, payment mode, or search."
-        columns={[
-          {
-            key: "id",
-            label: "Order",
-            render: (order) => <span className="font-semibold">{order.id}</span>,
-          },
-          {
-            key: "customer",
-            label: "Customer",
-            render: (order) => (
-              <div>
-                <p className="font-medium">{order.customerName}</p>
-                <p className="text-[10px] text-muted-foreground">{order.customerEmail}</p>
-              </div>
-            ),
-          },
-          {
-            key: "family",
-            label: "Family",
-            render: (order) => (
-              <FamilyBadge family={order.items[0]?.family ?? "customisable"} />
-            ),
-          },
-          {
-            key: "date",
-            label: "Date",
-            render: (order) =>
-              new Date(order.createdAt).toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "short",
-              }),
-          },
-          {
-            key: "payment",
-            label: "Payment",
-            render: (order) => (
-              <span>
-                {order.paymentMethod} · {order.payMode}
-              </span>
-            ),
-          },
-          { key: "total", label: "Total", render: (order) => formatMoney(order.total) },
-          {
-            key: "status",
-            label: "Status",
-            render: (order) => <StatusBadge status={order.status} />,
-          },
-          {
-            key: "actions",
-            label: "Actions",
-            render: (order) => (
-              <Link to="/admin/orders/$orderId" params={{ orderId: order.id }}>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8"
-                  aria-label={`View order ${order.id}`}
-                >
-                  <Eye className="size-4" />
-                </Button>
-              </Link>
-            ),
-          },
-        ]}
-      />
+  rows={rows}
+  loadExportRows={loadOrdersForExport}
+  exportName="orders"
+  exportTitle="Orders"
+  searchText={`${debouncedSearch}|${status}|${family}|${mode}`}
+  serverTotal={total}
+  serverPage={page}
+  onServerPageChange={setPage}
+  pageSize={PAGE_SIZE}
+  emptyTitle="No matching orders"
+  emptyDetail="Try changing status, family, payment mode, or search."
+  columns={[
+    {
+      key: "id",
+      label: "Order",
+      render: (order) => <span className="font-semibold">{order.id}</span>,
+    },
+    {
+      key: "customer",
+      label: "Customer",
+      exportValue: (order) => order.customerName,
+      render: (order) => (
+        <div>
+          <p className="font-medium">{order.customerName}</p>
+          <p className="text-[10px] text-muted-foreground">{order.customerEmail}</p>
+        </div>
+      ),
+    },
+    { key: "customerEmail", label: "Email", exportOnly: true, render: () => null },
+    { key: "customerPhone", label: "Phone", exportOnly: true, render: () => null },
+    {
+      key: "city",
+      label: "City",
+      exportOnly: true,
+      render: () => null,
+      exportValue: (order) => order.address?.city,
+    },
+    {
+      key: "family",
+      label: "Family",
+      exportValue: (order) => order.items[0]?.family ?? "customisable",
+      exportType: "status",
+      render: (order) => (
+        <FamilyBadge family={order.items[0]?.family ?? "customisable"} />
+      ),
+    },
+    {
+      key: "qty",
+      label: "Qty (pcs)",
+      exportOnly: true,
+      exportType: "number",
+      exportTotal: true,
+      render: () => null,
+      exportValue: (order) => order.items.reduce((sum, item) => sum + item.quantity, 0),
+    },
+    {
+      key: "date",
+      label: "Date",
+      exportValue: (order) => order.createdAt,
+      exportType: "datetime",
+            render: (order) => formatDateTime(order.createdAt),
+    },
+    {
+      key: "payment",
+      label: "Payment",
+      exportValue: (order) => `${order.paymentMethod} · ${order.payMode}`,
+      render: (order) => (
+        <span>
+          {order.paymentMethod} · {order.payMode}
+        </span>
+      ),
+    },
+    {
+      key: "subtotal",
+      label: "Subtotal",
+      exportOnly: true,
+      exportType: "money",
+      exportTotal: true,
+      render: () => null,
+    },
+    {
+      key: "discount",
+      label: "Discount",
+      exportOnly: true,
+      exportType: "money",
+      exportTotal: true,
+      render: () => null,
+    },
+    {
+      key: "gst",
+      label: "GST",
+      exportOnly: true,
+      exportType: "money",
+      exportTotal: true,
+      render: () => null,
+    },
+    {
+      key: "total",
+      label: "Total",
+      render: (order) => formatMoney(order.total),
+      exportType: "money",
+      exportTotal: true,
+    },
+    {
+      key: "amountPaid",
+      label: "Paid",
+      exportOnly: true,
+      exportType: "money",
+      exportTotal: true,
+      render: () => null,
+    },
+    {
+      key: "status",
+      label: "Status",
+      render: (order) => <StatusBadge status={order.status} />,
+      exportType: "status",
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (order) => (
+        <Link to="/admin/orders/$orderId" params={{ orderId: order.id }}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label={`View order ${order.id}`}
+          >
+            <Eye className="size-4" />
+          </Button>
+        </Link>
+      ),
+    },
+  ]}
+/>
     </>
   );
 }
@@ -1384,8 +1460,8 @@ function imageExt(dataUrl: string) {
 
 const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
-function buildRosterCsv(item: OrderItem): string {
-  const rows: Array<Array<string | number>> = [["No.", "Size", "Player Name", "Jersey Number"]];
+function buildRosterRows(item: OrderItem): Array<Array<string | number>> {
+  const rows: Array<Array<string | number>> = [];
   let n = 1;
   if (item.sizeBreakdown?.length) {
     for (const s of item.sizeBreakdown) {
@@ -1398,8 +1474,7 @@ function buildRosterCsv(item: OrderItem): string {
     for (let i = 0; i < count; i++)
       rows.push([n++, item.size, item.names?.[i] ?? "", item.numbers?.[i] ?? ""]);
   }
-  // BOM + CRLF so Excel opens it as a normal table
-  return "\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+  return rows;
 }
 export function OrderDetailPage() {
   const { orders, updateOrderStatus, setOrders, setPayments, payments } = useAdmin();
@@ -1425,80 +1500,80 @@ export function OrderDetailPage() {
     anchor.download = name;
     anchor.click();
   };
-  const downloadOrderPdf = async () => {
-    const { jsPDF } = await import("jspdf");
-    const pdf = new jsPDF();
-    pdf.setFontSize(18);
-    pdf.text(`Jersey Fit · Production sheet`, 15, 18);
-    pdf.setFontSize(11);
-    pdf.text(`Order ${order.id} · ${order.customerName}`, 15, 28);
-    let y = 42;
-    for (const item of order.items) {
-      pdf.text(`${item.productName} · total ${item.quantity}`, 15, y);
-      y += 7;
-      if (item.sizeBreakdown && item.sizeBreakdown.length > 0) {
-        for (const s of item.sizeBreakdown) {
-          const namePart =
-            s.names && s.names.length
-              ? ` — ${s.names
-                  .map((n, idx) => `${n}${s.numbers?.[idx] ? ` (#${s.numbers[idx]})` : ""}`)
-                  .join(", ")}`
-              : "";
-          pdf.text(`${s.qty} × ${s.size}${namePart}`, 18, y);
-          y += 7;
-          if (y > 270) {
-            pdf.addPage();
-            y = 20;
-          }
-        }
-      } else {
-        pdf.text(`${item.quantity} × ${item.size}`, 18, y);
-        y += 7;
-        if (item.names?.length) {
-          pdf.text(`Names: ${item.names.join(", ")}`, 18, y);
-          y += 7;
-        }
-        if (item.numbers?.length) {
-          pdf.text(`Numbers: ${item.numbers.join(", ")}`, 18, y);
-          y += 7;
-        }
-      }
-      if (item.note) {
-        pdf.text(`Note: ${item.note}`, 18, y);
-        y += 7;
-      }
-      if (y > 270) {
-        pdf.addPage();
-        y = 20;
-      }
-    }
-    pdf.save(`${order.id}-production-sheet.pdf`);
-    toast.success("Order PDF downloaded");
-  };
-  const invoice = async () => {
-    const { jsPDF } = await import("jspdf");
-    const pdf = new jsPDF();
-    pdf.setFontSize(20);
-    pdf.text("JERSEY FIT", 15, 20);
-    pdf.setFontSize(11);
-    pdf.text(`Tax invoice · ${order.id}`, 15, 31);
-    pdf.text(`Bill to: ${order.customerName} · ${order.customerEmail}`, 15, 43);
-    let y = 58;
-    for (const item of order.items) {
-      pdf.text(`${item.productName}  × ${item.quantity}`, 15, y);
-      pdf.text(formatMoney(item.unitPrice * item.quantity), 160, y);
-      y += 8;
-    }
-    y += 8;
-    pdf.text(`Subtotal ${formatMoney(order.subtotal)}`, 15, y);
-    pdf.text(
-      `Discount -${formatMoney(order.discount)}   GST ${formatMoney(order.gst)}   Total ${formatMoney(order.total)}`,
-      15,
-      y + 8,
-    );
-    pdf.save(`${order.id}-invoice.pdf`);
-    toast.success("Invoice downloaded");
-  };
+  // const downloadOrderPdf = async () => {
+  //   const { jsPDF } = await import("jspdf");
+  //   const pdf = new jsPDF();
+  //   pdf.setFontSize(18);
+  //   pdf.text(`Jersey Fit · Production sheet`, 15, 18);
+  //   pdf.setFontSize(11);
+  //   pdf.text(`Order ${order.id} · ${order.customerName}`, 15, 28);
+  //   let y = 42;
+  //   for (const item of order.items) {
+  //     pdf.text(`${item.productName} · total ${item.quantity}`, 15, y);
+  //     y += 7;
+  //     if (item.sizeBreakdown && item.sizeBreakdown.length > 0) {
+  //       for (const s of item.sizeBreakdown) {
+  //         const namePart =
+  //           s.names && s.names.length
+  //             ? ` — ${s.names
+  //                 .map((n, idx) => `${n}${s.numbers?.[idx] ? ` (#${s.numbers[idx]})` : ""}`)
+  //                 .join(", ")}`
+  //             : "";
+  //         pdf.text(`${s.qty} × ${s.size}${namePart}`, 18, y);
+  //         y += 7;
+  //         if (y > 270) {
+  //           pdf.addPage();
+  //           y = 20;
+  //         }
+  //       }
+  //     } else {
+  //       pdf.text(`${item.quantity} × ${item.size}`, 18, y);
+  //       y += 7;
+  //       if (item.names?.length) {
+  //         pdf.text(`Names: ${item.names.join(", ")}`, 18, y);
+  //         y += 7;
+  //       }
+  //       if (item.numbers?.length) {
+  //         pdf.text(`Numbers: ${item.numbers.join(", ")}`, 18, y);
+  //         y += 7;
+  //       }
+  //     }
+  //     if (item.note) {
+  //       pdf.text(`Note: ${item.note}`, 18, y);
+  //       y += 7;
+  //     }
+  //     if (y > 270) {
+  //       pdf.addPage();
+  //       y = 20;
+  //     }
+  //   }
+  //   pdf.save(`${order.id}-production-sheet.pdf`);
+  //   toast.success("Order PDF downloaded");
+  // };
+  // const invoice = async () => {
+  //   const { jsPDF } = await import("jspdf");
+  //   const pdf = new jsPDF();
+  //   pdf.setFontSize(20);
+  //   pdf.text("JERSEY FIT", 15, 20);
+  //   pdf.setFontSize(11);
+  //   pdf.text(`Tax invoice · ${order.id}`, 15, 31);
+  //   pdf.text(`Bill to: ${order.customerName} · ${order.customerEmail}`, 15, 43);
+  //   let y = 58;
+  //   for (const item of order.items) {
+  //     pdf.text(`${item.productName}  × ${item.quantity}`, 15, y);
+  //     pdf.text(formatMoney(item.unitPrice * item.quantity), 160, y);
+  //     y += 8;
+  //   }
+  //   y += 8;
+  //   pdf.text(`Subtotal ${formatMoney(order.subtotal)}`, 15, y);
+  //   pdf.text(
+  //     `Discount -${formatMoney(order.discount)}   GST ${formatMoney(order.gst)}   Total ${formatMoney(order.total)}`,
+  //     15,
+  //     y + 8,
+  //   );
+  //   pdf.save(`${order.id}-invoice.pdf`);
+  //   toast.success("Invoice downloaded");
+  // };
   return (
     <>
       <Link
@@ -1513,14 +1588,14 @@ export function OrderDetailPage() {
         description={`${order.customerName} · placed ${new Date(order.createdAt).toLocaleString("en-IN")}`}
         action={
           <>
-            <Button variant="outline" onClick={() => void downloadOrderPdf()}>
-              <Download className="size-4" />
-              Production PDF
-            </Button>
-            <Button onClick={() => void invoice()}>
-              <FileText className="size-4" />
-              Invoice
-            </Button>
+            <Button variant="outline" onClick={() => { void downloadProductionSheet(order); toast.success("Production sheet downloaded"); }}>
+  <Download className="size-4" />
+  Production PDF
+</Button>
+            <Button onClick={() => { void downloadInvoice(toInvoiceOrder(order)); toast.success("Invoice downloaded"); }}>
+  <FileText className="size-4" />
+  Invoice
+</Button>
           </>
         }
       />
@@ -1717,16 +1792,27 @@ export function OrderDetailPage() {
                                     item.sizeBreakdown?.some((s) => s.names?.length)
                                   )
                                 }
-                                onClick={() =>
-                                  saveBlob(
-                                    new Blob([buildRosterCsv(item)], {
-                                      type: "text/csv;charset=utf-8",
-                                    }),
-                                    `${order.id}-roster.csv`,
-                                  )
-                                }
-                              >
-                                <Download className="size-3.5" /> Download CSV
+                                  onClick={() =>
+    void downloadExcel({
+      fileName: `${order.id}-roster`,
+      title: `Roster · ${order.id} · ${item.productName}`,
+      subtitle: order.customerName,
+      columns: [
+        {
+          header: "No.",
+          value: (r) => r[0],
+          type: "number",
+          width: 8,
+        },
+        { header: "Size", value: (r) => r[1], width: 10 },
+        { header: "Player Name", value: (r) => r[2], width: 28 },
+        { header: "Jersey Number", value: (r) => r[3], width: 16 },
+      ],
+      rows: buildRosterRows(item),
+    })
+  }
+>
+  <Download className="size-3.5" /> Download Excel
                               </Button>
                               {item.rosterFile?.dataUrl ? (
                                 <Button
@@ -1986,42 +2072,65 @@ export function OrderStatusPage() {
             />
           </div>
           <DataTable
-            rows={orders}
-            columns={[
-              { key: "id", label: "Order", render: (item) => item.id },
-              { key: "customer", label: "Customer", render: (item) => item.customerName },
-              {
-                key: "family",
-                label: "Family",
-                render: (item) => <FamilyBadge family={item.items[0]?.family ?? "customisable"} />,
-              },
-              {
-                key: "status",
-                label: "Status",
-                render: (item) => (
-                  <Select
-                    value={item.status}
-                    onValueChange={(value) => {
-                      updateOrderStatus(item.id, value as OrderStatus, note || undefined);
-                      toast.success(`${item.id} status updated`);
-                    }}
-                  >
-                    <SelectTrigger className="w-44">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {statuses.map((status) => (
-                        <SelectItem key={status} value={status}>
-                          {status}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ),
-              },
-              { key: "total", label: "Total", render: (item) => formatMoney(item.total) },
-            ]}
-          />
+  rows={orders}
+  exportName="order-status"
+  exportTitle="Order status board"
+  columns={[
+    { key: "id", label: "Order", render: (item) => item.id },
+    {
+      key: "customer",
+      label: "Customer",
+      render: (item) => item.customerName,
+      exportValue: (item) => item.customerName,
+    },
+    {
+      key: "family",
+      label: "Family",
+      render: (item) => <FamilyBadge family={item.items[0]?.family ?? "customisable"} />,
+      exportValue: (item) => item.items[0]?.family ?? "customisable",
+      exportType: "status",
+    },
+    {
+      key: "updatedAt",
+      label: "Last update",
+      exportOnly: true,
+      exportType: "date",
+      render: () => null,
+    },
+    {
+      key: "status",
+      label: "Status",
+      exportType: "status",
+      render: (item) => (
+        <Select
+          value={item.status}
+          onValueChange={(value) => {
+            updateOrderStatus(item.id, value as OrderStatus, note || undefined);
+            toast.success(`${item.id} status updated`);
+          }}
+        >
+          <SelectTrigger className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {statuses.map((status) => (
+              <SelectItem key={status} value={status}>
+                {status}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ),
+    },
+    {
+      key: "total",
+      label: "Total",
+      render: (item) => formatMoney(item.total),
+      exportType: "money",
+      exportTotal: true,
+    },
+  ]}
+/>
         </>
       )}
     </>
@@ -2070,55 +2179,78 @@ export function CustomersPage() {
         />
       </div>
       <DataTable
-        rows={records}
-        searchText={search}
-        onRowClick={(customer) =>
-          void navigate({ to: "/admin/customers/$customerId", params: { customerId: customer.id } })
-        }
-        columns={[
-          {
-            key: "name",
-            label: "Customer",
-            render: (item) => (
-              <div>
-                <p className="font-semibold">{item.name}</p>
-                <p className="text-[10px] text-muted-foreground">{item.email}</p>
-              </div>
-            ),
-          },
-          { key: "phone", label: "Phone", render: (item) => item.phone },
-          { key: "city", label: "City", render: (item) => item.city },
-          {
-            key: "joined",
-            label: "Joined",
-            render: (item) => new Date(item.joinedAt).toLocaleDateString("en-IN"),
-          },
-          {
-            key: "orders",
-            label: "Orders",
-            render: (item) => (
-              <span>
-                {item.orderCount}{" "}
-                {item.orderCount > 1 && (
-                  <Badge className="ml-1 bg-admin-lime/10 text-admin-lime">Repeat</Badge>
-                )}
-              </span>
-            ),
-          },
-          { key: "spend", label: "Total spent", render: (item) => formatMoney(item.spend) },
-          { key: "avg", label: "Average order", render: (item) => formatMoney(item.avg) },
-          {
-            key: "mix",
-            label: "Custom / Ready",
-            render: (item) => `${item.custom} / ${item.ready}`,
-          },
-          {
-            key: "last",
-            label: "Last order",
-            render: (item) => (item.last ? new Date(item.last).toLocaleDateString("en-IN") : "—"),
-          },
-        ]}
-      />
+  rows={records}
+  exportName="customers"
+  exportTitle="Customers"
+  searchText={search}
+  onRowClick={(customer) =>
+    void navigate({ to: "/admin/customers/$customerId", params: { customerId: customer.id } })
+  }
+  columns={[
+    {
+      key: "name",
+      label: "Customer",
+      render: (item) => (
+        <div>
+          <p className="font-semibold">{item.name}</p>
+          <p className="text-[10px] text-muted-foreground">{item.email}</p>
+        </div>
+      ),
+    },
+    { key: "email", label: "Email", exportOnly: true, render: () => null },
+    { key: "phone", label: "Phone", render: (item) => item.phone },
+    { key: "city", label: "City", render: (item) => item.city },
+    {
+      key: "joined",
+      label: "Joined",
+                 render: (item) => formatDateTime(item.joinedAt),
+            exportValue: (item) => item.joinedAt,
+            exportType: "datetime",
+    },
+    {
+      key: "orders",
+      label: "Orders",
+      exportValue: (item) => item.orderCount,
+      exportType: "number",
+      exportTotal: true,
+      render: (item) => (
+        <span>
+          {item.orderCount}{" "}
+          {item.orderCount > 1 && (
+            <Badge className="ml-1 bg-admin-lime/10 text-admin-lime">Repeat</Badge>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "spend",
+      label: "Total spent",
+      render: (item) => formatMoney(item.spend),
+      exportType: "money",
+      exportTotal: true,
+    },
+    {
+      key: "avg",
+      label: "Average order",
+      render: (item) => formatMoney(item.avg),
+      exportType: "money",
+    },
+    {
+      key: "mix",
+      label: "Custom / Ready",
+      render: (item) => `${item.custom} / ${item.ready}`,
+      exportValue: (item) => `${item.custom} / ${item.ready}`,
+    },
+    {
+      key: "last",
+      label: "Last order",
+                 render: (item) => formatDateTime(item.last),
+            exportValue: (item) => item.last ?? "",
+            exportType: "datetime",
+     
+    },
+  ]}
+/>
     </>
   );
 }
@@ -2187,27 +2319,47 @@ export function CustomerDetailPage() {
       </Card>
       <div className="mt-4">
         <DataTable
-          rows={own}
-          columns={[
-            { key: "id", label: "Order", render: (item) => item.id },
-            {
-              key: "family",
-              label: "Family",
-              render: (item) => <FamilyBadge family={item.items[0]?.family ?? "customisable"} />,
-            },
-            {
-              key: "date",
-              label: "Date",
-              render: (item) => new Date(item.createdAt).toLocaleDateString("en-IN"),
-            },
-            { key: "total", label: "Total", render: (item) => formatMoney(item.total) },
-            {
-              key: "status",
-              label: "Status",
-              render: (item) => <StatusBadge status={item.status} />,
-            },
-          ]}
-        />
+  rows={own}
+  exportName={`customer-${customer?.name ?? id}`.toLowerCase().replace(/[^a-z0-9]+/g, "-")}
+  exportTitle={`Orders of ${customer?.name ?? "customer"}`}
+  columns={[
+    { key: "id", label: "Order", render: (item) => item.id },
+    {
+      key: "family",
+      label: "Family",
+      render: (item) => <FamilyBadge family={item.items[0]?.family ?? "customisable"} />,
+      exportValue: (item) => item.items[0]?.family ?? "customisable",
+      exportType: "status",
+    },
+    {
+      key: "date",
+      label: "Date",
+      render: (item) => new Date(item.createdAt).toLocaleDateString("en-IN"),
+      exportValue: (item) => item.createdAt,
+      exportType: "date",
+    },
+    {
+      key: "payment",
+      label: "Payment",
+      exportOnly: true,
+      render: () => null,
+      exportValue: (item) => `${item.paymentMethod} · ${item.payMode}`,
+    },
+    {
+      key: "total",
+      label: "Total",
+      render: (item) => formatMoney(item.total),
+      exportType: "money",
+      exportTotal: true,
+    },
+    {
+      key: "status",
+      label: "Status",
+      render: (item) => <StatusBadge status={item.status} />,
+      exportType: "status",
+    },
+  ]}
+/>
       </div>
     </>
   );
@@ -2332,25 +2484,36 @@ export function PaymentsPage() {
       </div>
       <div className="mt-4">
         <DataTable
-          rows={payments}
-          columns={[
-            { key: "order", label: "Order", render: (item) => item.orderId },
-            { key: "customer", label: "Customer", render: (item) => item.customerName },
-            { key: "method", label: "Method", render: (item) => item.method },
-            { key: "mode", label: "Mode", render: (item) => item.mode },
-            { key: "amount", label: "Amount", render: (item) => formatMoney(item.amount) },
-            {
-              key: "date",
-              label: "Date",
-              render: (item) => new Date(item.date).toLocaleDateString("en-IN"),
-            },
-            {
-              key: "status",
-              label: "Status",
-              render: (item) => <StatusBadge status={item.status} />,
-            },
-          ]}
-        />
+  rows={payments}
+  exportName="payments"
+  exportTitle="Payments"
+  columns={[
+    { key: "id", label: "Payment ID", exportOnly: true, render: () => null },
+    { key: "orderId", label: "Order", render: (item) => item.orderId },
+    { key: "customerName", label: "Customer", render: (item) => item.customerName },
+    { key: "method", label: "Method", render: (item) => item.method },
+    { key: "mode", label: "Mode", render: (item) => item.mode },
+    {
+      key: "amount",
+      label: "Amount",
+      render: (item) => formatMoney(item.amount),
+      exportType: "money",
+      exportTotal: true,
+    },
+    {
+      key: "date",
+      label: "Date",
+           render: (item) => formatDateTime(item.date),
+      exportType: "datetime",
+    },
+    {
+      key: "status",
+      label: "Status",
+      render: (item) => <StatusBadge status={item.status} />,
+      exportType: "status",
+    },
+  ]}
+/>
       </div>
     </>
   );
@@ -2502,26 +2665,48 @@ export function AnalyticsPage() {
             <CardTitle className="text-base">Top customers by spend</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <DataTable
-              rows={topCustomers}
-              columns={[
-                { key: "name", label: "Customer", render: (item) => item.name },
-                { key: "city", label: "City", render: (item) => item.city },
-                { key: "spend", label: "Spend", render: (item) => formatMoney(item.spend) },
-              ]}
-            />
+           <DataTable
+  rows={topCustomers}
+  exportName="analytics-top-customers"
+  exportTitle="Analytics · Top customers by spend"
+  columns={[
+    { key: "name", label: "Customer", render: (item) => item.name },
+    { key: "city", label: "City", render: (item) => item.city },
+    {
+      key: "spend",
+      label: "Spend",
+      render: (item) => formatMoney(item.spend),
+      exportType: "money",
+      exportTotal: true,
+    },
+  ]}
+/>
           </CardContent>
         </Card>
       </div>
       <div className="mt-4">
         <DataTable
-          rows={bySection}
-          columns={[
-            { key: "section", label: "Section", render: (item) => item.section },
-            { key: "orders", label: "Orders", render: (item) => item.orders },
-            { key: "revenue", label: "Revenue", render: (item) => formatMoney(item.revenue) },
-          ]}
-        />
+  rows={bySection}
+  exportName="analytics-sections"
+  exportTitle="Analytics · Revenue by section"
+  columns={[
+    { key: "section", label: "Section", render: (item) => item.section },
+    {
+      key: "orders",
+      label: "Orders",
+      render: (item) => item.orders,
+      exportType: "number",
+      exportTotal: true,
+    },
+    {
+      key: "revenue",
+      label: "Revenue",
+      render: (item) => formatMoney(item.revenue),
+      exportType: "money",
+      exportTotal: true,
+    },
+  ]}
+/>
       </div>
     </>
   );
@@ -2583,71 +2768,102 @@ export function CouponsPage() {
         }
       />
       <DataTable
-        rows={coupons}
-        columns={[
-          {
-            key: "code",
-            label: "Code",
-            render: (item) => <span className="font-mono font-semibold">{item.code}</span>,
-          },
-          { key: "label", label: "Offer", render: (item) => item.label },
-          { key: "amount", label: "Discount", render: (item) => formatMoney(item.amount) },
-          { key: "min", label: "Minimum", render: (item) => formatMoney(item.minimumSubtotal) },
-          {
-            key: "usage",
-            label: "Uses",
-            render: (item) => `${item.usageCount} / ${item.usageLimit ?? "∞"}`,
-          },
-          { key: "expiry", label: "Expires", render: (item) => item.expiresAt ?? "No expiry" },
-          {
-            key: "active",
-            label: "Status",
-            render: (item) => (
-              <Switch
-                checked={item.active}
-                onCheckedChange={(checked) => {
-                  setCoupons(
-                    coupons.map((coupon) =>
-                      coupon.code === item.code ? { ...coupon, active: checked } : coupon,
-                    ),
-                  );
-                  toast.success(checked ? "Coupon activated" : "Coupon paused");
-                }}
-              />
-            ),
-          },
-          {
-            key: "actions",
-            label: "Actions",
-            render: (item) => (
-              <div className="flex gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => {
-                    setEditing(item);
-                    setOpen(true);
-                  }}
-                  aria-label={`Edit ${item.code}`}
-                >
-                  <Pencil className="size-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => {
-                    setCoupons(coupons.filter((coupon) => coupon.code !== item.code));
-                    toast.success("Coupon deleted");
-                  }}
-                  aria-label={`Delete ${item.code}`}
-                >
-                  <Trash2 className="size-4 text-destructive" />
-                </Button>
-              </div>
-            ),
-          },
-        ]}
-      />
+  rows={coupons}
+  exportName="coupons"
+  exportTitle="Coupons"
+  columns={[
+    {
+      key: "code",
+      label: "Code",
+      render: (item) => <span className="font-mono font-semibold">{item.code}</span>,
+    },
+    { key: "label", label: "Offer", render: (item) => item.label },
+    { key: "discountType", label: "Type", exportOnly: true, render: () => null },
+    {
+      key: "amount",
+      label: "Discount",
+      render: (item) => formatMoney(item.amount),
+      exportValue: (item) =>
+        item.discountType === "percentage" ? `${item.amount}%` : `₹${item.amount}`,
+    },
+    {
+      key: "min",
+      label: "Minimum",
+      render: (item) => formatMoney(item.minimumSubtotal),
+      exportValue: (item) => item.minimumSubtotal,
+      exportType: "money",
+    },
+    {
+      key: "usage",
+      label: "Uses",
+      render: (item) => `${item.usageCount} / ${item.usageLimit ?? "∞"}`,
+      exportValue: (item) => `${item.usageCount} / ${item.usageLimit ?? "∞"}`,
+    },
+    {
+      key: "startsAt",
+      label: "Starts",
+      exportOnly: true,
+      exportType: "date",
+      render: () => null,
+    },
+    {
+      key: "expiry",
+      label: "Expires",
+      render: (item) => item.expiresAt ?? "No expiry",
+      exportValue: (item) => item.expiresAt ?? "No expiry",
+      exportType: "date",
+    },
+    {
+      key: "active",
+      label: "Status",
+      exportType: "status",
+      exportValue: (item) => (item.active ? "Active" : "Paused"),
+      render: (item) => (
+        <Switch
+          checked={item.active}
+          onCheckedChange={(checked) => {
+            setCoupons(
+              coupons.map((coupon) =>
+                coupon.code === item.code ? { ...coupon, active: checked } : coupon,
+              ),
+            );
+            toast.success(checked ? "Coupon activated" : "Coupon paused");
+          }}
+        />
+      ),
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (item) => (
+        <div className="flex gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              setEditing(item);
+              setOpen(true);
+            }}
+            aria-label={`Edit ${item.code}`}
+          >
+            <Pencil className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              setCoupons(coupons.filter((coupon) => coupon.code !== item.code));
+              toast.success("Coupon deleted");
+            }}
+            aria-label={`Delete ${item.code}`}
+          >
+            <Trash2 className="size-4 text-destructive" />
+          </Button>
+        </div>
+      ),
+    },
+  ]}
+/>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="admin-dialog">
           <DialogHeader>

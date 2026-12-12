@@ -89,6 +89,12 @@ import type {
   ProductFamily,
   ShowcaseCustomer,
 } from "@/types";
+import {
+  downloadExcel,
+  type ExcelCellType,
+  type ExcelColumn,
+  type ExcelValue,
+} from "@/lib/excel-export";
 
 const groups: Array<{
   title: string;
@@ -503,6 +509,110 @@ export function EmptyState({
   );
 }
 
+// export function DataTable<T>({
+//   columns,
+//   rows,
+//   allRows = rows,
+//   searchText,
+//   onRowClick,
+//   emptyTitle = "No matching records",
+//   emptyDetail = "Try changing the filters or search terms.",
+//   // Server pagination (optional)
+//   serverTotal,
+//   serverPage,
+//   onServerPageChange,
+//   pageSize: pageSizeProp = 8,
+// }: {
+//   columns: Array<{
+//     key: string;
+//     label: string;
+//     render: (row: T) => ReactNode;
+//     hide?: boolean;
+//     csvValue?: (row: T) => string | number | boolean | undefined;
+//   }>;
+//   rows: T[];
+//   allRows?: T[];
+//   searchText?: string;
+//   onRowClick?: (row: T) => void;
+//   emptyTitle?: string;
+//   emptyDetail?: string;
+//   /** When set, pagination is controlled by the parent (server-side). */
+//   serverTotal?: number;
+//   serverPage?: number; // 0-based for UI consistency
+//   onServerPageChange?: (page: number) => void;
+//   pageSize?: number;
+// }) {
+//     const isServer = typeof serverTotal === "number" && onServerPageChange != null;
+//   const [clientPage, setClientPage] = useState(0);
+//   const page = isServer ? (serverPage ?? 0) : clientPage;
+//   const pageSize = pageSizeProp;
+
+//   const totalRecords = isServer ? serverTotal! : rows.length;
+//   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+
+//   // Always pass a number (works for both client + server mode)
+//   const goToPage = (next: number) => {
+//     const clamped = Math.max(0, Math.min(totalPages - 1, next));
+//     if (isServer) {
+//       onServerPageChange!(clamped);
+//     } else {
+//       setClientPage(clamped);
+//     }
+//   };
+
+//   // Server already sent one page → show all rows; client mode still slices
+//   const shown = useMemo(
+//     () => (isServer ? rows : rows.slice(page * pageSize, (page + 1) * pageSize)),
+//     [isServer, page, pageSize, rows],
+//   );
+//   const exportCsv = (records: T[], scope: "filtered" | "all") => {
+//     const csvCell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+//     const csv = [
+//       columns
+//         .filter((column) => !column.hide)
+//         .map((column) => csvCell(column.label))
+//         .join(","),
+//       ...records.map((row) =>
+//         columns
+//           .filter((column) => !column.hide)
+//           .map((column) => {
+//             const record = row as Record<string, unknown>;
+//             const value =
+//               column.csvValue?.(row) ??
+//               record[column.key] ??
+//               record[column.label.toLowerCase().replaceAll(" ", "")] ??
+//               "";
+//             return csvCell(typeof value === "object" ? JSON.stringify(value) : value);
+//           })
+//           .join(","),
+//       ),
+//     ].join("\r\n");
+//     const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+//     const anchor = document.createElement("a");
+//     anchor.href = url;
+//     anchor.download = `jersey-fit-${scope}-export.csv`;
+//     anchor.click();
+//     URL.revokeObjectURL(url);
+//     toast.success(`${scope === "all" ? "All" : "Filtered"} data exported`);
+//   };
+
+export type DataTableColumn<T> = {
+  key: string;
+  label: string;
+  render: (row: T) => ReactNode;
+  hide?: boolean;
+  /** Plain value written to Excel. Without it the row's own `key` field is used. */
+  exportValue?: (row: T) => ExcelValue;
+  /** How Excel should format the cell: money, number, percent, date, status or text. */
+  exportType?: ExcelCellType;
+  /** Add a SUM for this column in the Excel totals row. */
+  exportTotal?: boolean;
+  /** Set to false to leave the column out of Excel (buttons, switches, images). */
+  exportable?: boolean;
+  /** Extra column that only appears in Excel, never in the on-screen table. */
+  exportOnly?: boolean;
+};
+
 export function DataTable<T>({
   columns,
   rows,
@@ -511,33 +621,37 @@ export function DataTable<T>({
   onRowClick,
   emptyTitle = "No matching records",
   emptyDetail = "Try changing the filters or search terms.",
+  exportName = "export",
+  exportTitle = "Jersey Fit export",
+  loadExportRows,
   // Server pagination (optional)
   serverTotal,
   serverPage,
   onServerPageChange,
   pageSize: pageSizeProp = 8,
 }: {
-  columns: Array<{
-    key: string;
-    label: string;
-    render: (row: T) => ReactNode;
-    hide?: boolean;
-    csvValue?: (row: T) => string | number | boolean | undefined;
-  }>;
+  columns: Array<DataTableColumn<T>>;
   rows: T[];
   allRows?: T[];
   searchText?: string;
   onRowClick?: (row: T) => void;
   emptyTitle?: string;
   emptyDetail?: string;
+  /** Used in the file name: jersey-fit-<exportName>-<date>.xlsx */
+  exportName?: string;
+  /** Title printed at the top of the Excel sheet. */
+  exportTitle?: string;
+  /** For server-paginated tables: fetch every row for the chosen scope before exporting. */
+  loadExportRows?: (scope: "filtered" | "all") => Promise<T[]>;
   /** When set, pagination is controlled by the parent (server-side). */
   serverTotal?: number;
   serverPage?: number; // 0-based for UI consistency
   onServerPageChange?: (page: number) => void;
   pageSize?: number;
 }) {
-    const isServer = typeof serverTotal === "number" && onServerPageChange != null;
+  const isServer = typeof serverTotal === "number" && onServerPageChange != null;
   const [clientPage, setClientPage] = useState(0);
+  const [exporting, setExporting] = useState(false);
   const page = isServer ? (serverPage ?? 0) : clientPage;
   const pageSize = pageSizeProp;
 
@@ -559,36 +673,48 @@ export function DataTable<T>({
     () => (isServer ? rows : rows.slice(page * pageSize, (page + 1) * pageSize)),
     [isServer, page, pageSize, rows],
   );
-  const exportCsv = (records: T[], scope: "filtered" | "all") => {
-    const csvCell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
-    const csv = [
-      columns
-        .filter((column) => !column.hide)
-        .map((column) => csvCell(column.label))
-        .join(","),
-      ...records.map((row) =>
-        columns
-          .filter((column) => !column.hide)
-          .map((column) => {
-            const record = row as Record<string, unknown>;
-            const value =
-              column.csvValue?.(row) ??
-              record[column.key] ??
-              record[column.label.toLowerCase().replaceAll(" ", "")] ??
-              "";
-            return csvCell(typeof value === "object" ? JSON.stringify(value) : value);
-          })
-          .join(","),
-      ),
-    ].join("\r\n");
-    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `jersey-fit-${scope}-export.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    toast.success(`${scope === "all" ? "All" : "Filtered"} data exported`);
+
+  const exportExcel = async (scope: "filtered" | "all") => {
+    setExporting(true);
+    try {
+      const records = loadExportRows
+        ? await loadExportRows(scope)
+        : scope === "all"
+          ? allRows
+          : rows;
+      if (records.length === 0) {
+        toast.error("Nothing to export");
+        return;
+      }
+      const excelColumns: ExcelColumn<T>[] = columns
+        .filter((column) => !column.hide && column.exportable !== false && column.key !== "actions")
+        .map((column) => ({
+          header: column.label,
+          type: column.exportType,
+          total: column.exportTotal,
+          value: (row: T) => {
+            if (column.exportValue) return column.exportValue(row);
+            const value = (row as Record<string, unknown>)[column.key];
+            if (value === null || value === undefined) return "";
+            return typeof value === "object" ? JSON.stringify(value) : (value as ExcelValue);
+          },
+        }));
+      await downloadExcel({
+        fileName: `${exportName}${scope === "filtered" ? "-filtered" : ""}`,
+        title: exportTitle,
+        subtitle: scope === "all" ? "All data" : "Filtered view",
+        columns: excelColumns,
+        rows: records,
+      });
+      toast.success(`${scope === "all" ? "All" : "Filtered"} data exported to Excel`);
+    } catch (error) {
+      console.error(error);
+      toast.error("Excel export failed");
+    } finally {
+      setExporting(false);
+    }
   };
+
   useEffect(() => {
     if (!isServer) setClientPage(0);
   }, [searchText, isServer]);
@@ -596,23 +722,23 @@ export function DataTable<T>({
     <div className="overflow-hidden rounded-xl border border-border/75 bg-card/75">
       <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
        <p className="text-xs text-muted-foreground">{totalRecords} records</p>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm">
-              <Download className="mr-2 size-3.5" />
-              Download CSV
-              <ChevronDown className="ml-2 size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="admin-dialog">
-            <DropdownMenuItem onClick={() => exportCsv(rows, "filtered")}>
-              Export filtered view ({rows.length})
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => exportCsv(allRows, "all")}>
-              Export all data ({allRows.length})
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+       <DropdownMenu>
+  <DropdownMenuTrigger asChild>
+    <Button variant="ghost" size="sm" disabled={exporting}>
+      <Download className="mr-2 size-3.5" />
+      {exporting ? "Preparing Excel…" : "Download Excel"}
+      <ChevronDown className="ml-2 size-3.5" />
+    </Button>
+  </DropdownMenuTrigger>
+  <DropdownMenuContent align="end" className="admin-dialog">
+    <DropdownMenuItem onSelect={() => void exportExcel("filtered")}>
+      Export filtered view ({isServer ? totalRecords : rows.length})
+    </DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => void exportExcel("all")}>
+      Export all data{loadExportRows ? "" : ` (${allRows.length})`}
+    </DropdownMenuItem>
+  </DropdownMenuContent>
+</DropdownMenu>
       </div>
       {rows.length === 0 ? (
         <EmptyState title={emptyTitle} detail={emptyDetail} />
@@ -622,7 +748,7 @@ export function DataTable<T>({
             <TableHeader>
               <TableRow>
                 {columns
-                  .filter((column) => !column.hide)
+                  .filter((column) => !column.hide && !column.exportOnly)
                   .map((column) => (
                     <TableHead
                       key={column.key}
@@ -651,7 +777,7 @@ export function DataTable<T>({
                   }}
                 >
                   {columns
-                    .filter((column) => !column.hide)
+                   .filter((column) => !column.hide && !column.exportOnly)
                     .map((column) => (
                       <TableCell key={column.key} className="whitespace-nowrap py-3">
                         {column.render(row)}
@@ -906,7 +1032,7 @@ export function ProductEditor({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="admin-dialog max-h-[92vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="admin-dialog admin-scroll max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{product ? "Edit product" : "Add a product"}</DialogTitle>
           <DialogDescription>Product details and storefront pricing.</DialogDescription>
@@ -953,11 +1079,16 @@ export function ProductEditor({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {categories.map((category) => (
-                  <SelectItem key={category.slug} value={category.slug}>
-                    {category.label} · {category.family === "readymade" ? "Ready" : "Custom"}
-                  </SelectItem>
-                ))}
+                {categories.map((category) => {
+  const locked =
+    category.type === "custom-tshirt" || category.section === "Custom Your Design";
+  return (
+    <SelectItem key={category.slug} value={category.slug} disabled={locked}>
+      {category.label} · {category.family === "readymade" ? "Ready" : "Custom"}
+      {locked ? " (managed in Custom design)" : ""}
+    </SelectItem>
+  );
+})}
               </SelectContent>
             </Select>
           </Field>
@@ -1035,7 +1166,7 @@ export function ProductEditor({
               className="min-h-20 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
             />
           </Field>
-          {!readymade && (
+        
             <Field label="Design guidelines · resolution and print-safe zones" wide>
               <textarea
                 value={draft.designGuidelines}
@@ -1043,7 +1174,7 @@ export function ProductEditor({
                 className="min-h-20 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
               />
             </Field>
-          )}
+         
           <div className="sm:col-span-2 flex items-center justify-between rounded-lg border border-border/70 p-3">
             <div>
               <p className="text-xs font-semibold">Product visibility</p>
@@ -1098,18 +1229,18 @@ export function ProductEditor({
               </div>
             )}
           </div>
-          <DialogFooter className="sm:col-span-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-                       <Button
-              type="submit"
-              disabled={saving}
-              className="bg-admin-blue text-primary-foreground hover:opacity-90"
-            >
-              {saving ? "Saving…" : "Save product"}
-            </Button>
-          </DialogFooter>
+         <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 mt-2 gap-2 border-t border-border/70 bg-card/95 px-6 py-4 backdrop-blur sm:col-span-2">
+  <Button type="button" variant="outline" onClick={onClose}>
+    Cancel
+  </Button>
+  <Button
+    type="submit"
+    disabled={saving}
+    className="bg-admin-gradient px-6 font-semibold text-white shadow-admin-glow transition hover:brightness-110 active:scale-[0.98]"
+  >
+    {saving ? "Saving…" : "Save product"}
+  </Button>
+</DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -1478,7 +1609,22 @@ export function DeleteDialog({
     </Dialog>
   );
 }
-
+export function formatDateTime(value?: string | Date | null): string {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date
+    .toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
+}
 export function formatMoney(value: number): string {
   return `₹${Math.round(value).toLocaleString("en-IN")}`;
 }
