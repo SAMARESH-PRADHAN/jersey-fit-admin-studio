@@ -71,7 +71,7 @@ export async function downloadProductionSheet(order: Order) {
     doc.rect(0, 66, W, 4, "F");
     ink(WHITE);
     font(true, 20);
-    doc.text("JERSEY FIT", M, 32);
+    doc.text("JERSIFIT", M, 32);
     ink(ORANGE);
     font(true, 9);
     doc.text("PRODUCTION SHEET  ·  INTERNAL USE", M, 48);
@@ -326,7 +326,7 @@ export async function downloadProductionSheet(order: Order) {
     doc.line(M, H - 34, W - M, H - 34);
     ink(GREY);
     font(false, 7.5);
-    doc.text(`Jersey Fit · Production sheet · Order ${order.id} · Internal use only`, M, H - 20);
+    doc.text(`Jersifit · Production sheet · Order ${order.id} · Internal use only`, M, H - 20);
     doc.text(`Page ${p} of ${pages}`, W - M, H - 20, { align: "right" });
   }
 
