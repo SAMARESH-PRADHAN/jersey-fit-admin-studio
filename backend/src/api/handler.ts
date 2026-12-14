@@ -4,6 +4,7 @@ import { RulesService } from "../services/rules.js";
 import { CouponService } from "../services/coupons.js";
 import { PricingEngine } from "../services/pricing.js";
 import { OrderService } from "../services/orders.js";
+import { RazorpayService } from "../services/razorpay.js";
 import { CustomerService, PaymentService } from "../services/customers.js";
 import { SettingsService } from "../services/settings.js";
 import { StorageService } from "../services/storage.js";
@@ -72,15 +73,16 @@ export class ApiHandler {
       case "storefront.priceCart":
         return await PricingEngine.priceCart(params.cart, params.couponCode);
 
-      case "storefront.createOrder":
-        return await OrderService.createOrder(params);
-case "storefront.payBalance": {
-  // Optional: verify the order belongs to this customer
-  // (email / userId from params or auth token)
-  if (!params?.orderId) throw new Error("orderId is required");
-  const ord = await OrderService.markBalancePaid(params.orderId);
-  return { order: ord, success: true };
-}
+           // --- Razorpay (online payment only) ---
+      // Orders are created ONLY after a verified Razorpay payment (see RazorpayService.fulfil).
+      case "storefront.payments.createCheckout":
+        return await RazorpayService.createCheckout(params);
+
+      case "storefront.payments.createBalanceCheckout":
+        return await RazorpayService.createBalanceCheckout(params);
+
+      case "storefront.payments.verify":
+        return await RazorpayService.verifyFromClient(params);
       case "storefront.getCustomerOrders":
         return await OrderService.getCustomerOrders(params.email || params.userId);
 

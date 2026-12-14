@@ -162,9 +162,17 @@ export const createOrderInputSchema = z.object({
     city: z.string().min(1, "City is required"),
   }),
   address: addressSchema,
-  paymentMethod: z.enum(["UPI", "Card", "Net Banking", "COD"]),
-  payMode: z.enum(["full", "advance"]),
+  // Online only. The real method is taken from the verified Razorpay payment, not from the browser.
+  paymentMethod: z.enum(["UPI", "Card", "Net Banking"]).default("UPI"),
+    payMode: z.enum(["full", "advance"]),
   couponCode: z.string().optional(),
+});
+
+// --- Razorpay ---
+export const razorpayVerifySchema = z.object({
+  razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
+  razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
+  razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
 // --- Auth ---
