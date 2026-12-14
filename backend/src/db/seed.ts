@@ -6,7 +6,7 @@ import { categories, products, subcategories } from "./schema/catalog.js";
 import { storeSettings, customDesignOptions } from "./schema/settings.js";
 
 export async function seedDatabase() {
-  console.log("Seeding Jersey Fit database (admin + categories only)...");
+  console.log("Seeding Jersifit database (admin + categories only)...");
 
   // 1. Admin user only
   const adminEmail = process.env.INITIAL_ADMIN_EMAIL || "admin@jerseyfit.in";
@@ -29,9 +29,9 @@ export async function seedDatabase() {
     .insert(storeSettings)
     .values({
       id: 1,
-      storeName: "Jersey Fit",
-      supportEmail: "hello@jerseyfit.in",
-      supportPhone: "+91 98765 43210",
+      storeName: "Jersifit",
+      supportEmail: "jersifitofficials@gmail.com",
+      supportPhone: "+91 97776 24205",
       gstRate: "5.00",
     })
     .onConflictDoNothing();

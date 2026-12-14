@@ -12,9 +12,9 @@ import { products } from "./catalog.js";
 
 export const storeSettings = pgTable("store_settings", {
   id: integer("id").primaryKey().default(1),
-  storeName: varchar("store_name", { length: 255 }).default("Jersey Fit").notNull(),
-  supportEmail: varchar("support_email", { length: 255 }).default("hello@jerseyfit.in").notNull(),
-  supportPhone: varchar("support_phone", { length: 50 }).default("+91 98765 43210").notNull(),
+  storeName: varchar("store_name", { length: 255 }).default("Jersifit").notNull(),
+  supportEmail: varchar("support_email", { length: 255 }).default("jersifitofficials@gmail.com").notNull(),
+  supportPhone: varchar("support_phone", { length: 50 }).default("+91 97776 24205").notNull(),
   gstRate: numeric("gst_rate", { precision: 4, scale: 2 }).default("5.00").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

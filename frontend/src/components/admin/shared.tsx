@@ -214,25 +214,25 @@ const logout = () => {
           ? "Order details"
           : location.pathname.includes("/customers/")
             ? "Customer details"
-            : "Jersey Fit Admin");
+            : "Jersifit Admin");
   const navContent = (
     <>
       <div className="flex h-[76px] items-center gap-3 border-b border-sidebar-border px-5">
         <div className="flex items-center gap-3 min-w-0">
           <img
             src="/Logo.svg"
-            alt="Jersey Fit"
+            alt="Jersifit"
             className="h-10 w-auto max-w-[140px] object-contain"
           />
         </div>{" "}
         <div className="min-w-0">
-          <p className="font-display text-lg leading-none">JERSEY FIT</p>
+          <p className="font-display text-lg leading-none">JERSIFIT</p>
         </div>
         <span className="ml-auto rounded-full border border-sidebar-border px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
           Admin
         </span>
       </div>
-      <div className="flex-1 overflow-y-auto px-3 py-4">
+      <div className="admin-scroll flex-1 overflow-y-auto px-3 py-4">
         {groups.map((group) => (
           <div className="mb-5" key={group.title}>
             <p className="mb-2 px-3 text-[10px] font-semibold tracking-[0.16em] text-muted-foreground">
@@ -326,7 +326,7 @@ const logout = () => {
               <ChevronLeft className="size-4" />
             </Button>
             <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-              <span>Jersey Fit</span>
+              <span>Jersifit</span>
               <ChevronRight className="size-3" />
               <span className="font-semibold text-foreground">{pageTitle}</span>
             </div>
@@ -401,7 +401,7 @@ export function PageHeader({
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-admin-blue">
-          JERSEY FIT / OPERATIONS
+          JERSIFIT / OPERATIONS
         </p>
         <h1 className="font-display text-3xl tracking-normal sm:text-4xl">{title}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{description}</p>
@@ -509,93 +509,6 @@ export function EmptyState({
   );
 }
 
-// export function DataTable<T>({
-//   columns,
-//   rows,
-//   allRows = rows,
-//   searchText,
-//   onRowClick,
-//   emptyTitle = "No matching records",
-//   emptyDetail = "Try changing the filters or search terms.",
-//   // Server pagination (optional)
-//   serverTotal,
-//   serverPage,
-//   onServerPageChange,
-//   pageSize: pageSizeProp = 8,
-// }: {
-//   columns: Array<{
-//     key: string;
-//     label: string;
-//     render: (row: T) => ReactNode;
-//     hide?: boolean;
-//     csvValue?: (row: T) => string | number | boolean | undefined;
-//   }>;
-//   rows: T[];
-//   allRows?: T[];
-//   searchText?: string;
-//   onRowClick?: (row: T) => void;
-//   emptyTitle?: string;
-//   emptyDetail?: string;
-//   /** When set, pagination is controlled by the parent (server-side). */
-//   serverTotal?: number;
-//   serverPage?: number; // 0-based for UI consistency
-//   onServerPageChange?: (page: number) => void;
-//   pageSize?: number;
-// }) {
-//     const isServer = typeof serverTotal === "number" && onServerPageChange != null;
-//   const [clientPage, setClientPage] = useState(0);
-//   const page = isServer ? (serverPage ?? 0) : clientPage;
-//   const pageSize = pageSizeProp;
-
-//   const totalRecords = isServer ? serverTotal! : rows.length;
-//   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
-
-//   // Always pass a number (works for both client + server mode)
-//   const goToPage = (next: number) => {
-//     const clamped = Math.max(0, Math.min(totalPages - 1, next));
-//     if (isServer) {
-//       onServerPageChange!(clamped);
-//     } else {
-//       setClientPage(clamped);
-//     }
-//   };
-
-//   // Server already sent one page → show all rows; client mode still slices
-//   const shown = useMemo(
-//     () => (isServer ? rows : rows.slice(page * pageSize, (page + 1) * pageSize)),
-//     [isServer, page, pageSize, rows],
-//   );
-//   const exportCsv = (records: T[], scope: "filtered" | "all") => {
-//     const csvCell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
-//     const csv = [
-//       columns
-//         .filter((column) => !column.hide)
-//         .map((column) => csvCell(column.label))
-//         .join(","),
-//       ...records.map((row) =>
-//         columns
-//           .filter((column) => !column.hide)
-//           .map((column) => {
-//             const record = row as Record<string, unknown>;
-//             const value =
-//               column.csvValue?.(row) ??
-//               record[column.key] ??
-//               record[column.label.toLowerCase().replaceAll(" ", "")] ??
-//               "";
-//             return csvCell(typeof value === "object" ? JSON.stringify(value) : value);
-//           })
-//           .join(","),
-//       ),
-//     ].join("\r\n");
-//     const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
-//     const anchor = document.createElement("a");
-//     anchor.href = url;
-//     anchor.download = `jersey-fit-${scope}-export.csv`;
-//     anchor.click();
-//     URL.revokeObjectURL(url);
-//     toast.success(`${scope === "all" ? "All" : "Filtered"} data exported`);
-//   };
-
 export type DataTableColumn<T> = {
   key: string;
   label: string;
@@ -622,7 +535,7 @@ export function DataTable<T>({
   emptyTitle = "No matching records",
   emptyDetail = "Try changing the filters or search terms.",
   exportName = "export",
-  exportTitle = "Jersey Fit export",
+  exportTitle = "Jersifit export",
   loadExportRows,
   // Server pagination (optional)
   serverTotal,
@@ -846,7 +759,7 @@ export function AdminLogin() {
         lastActivityAt: new Date().toISOString(), // for idle timeout
       });
 
-      toast.success("Welcome to Jersey Fit Admin");
+      toast.success("Welcome to Jersifit Admin");
       window.location.href = "/admin";
     } catch (err: any) {
       setError(err.message || "Email or password is incorrect.");
@@ -860,9 +773,9 @@ export function AdminLogin() {
         <div className="grid w-full max-w-[930px] overflow-hidden rounded-2xl border border-border/70 bg-card/85 shadow-2xl backdrop-blur md:grid-cols-[1.05fr_0.95fr]">
           <div className="relative hidden min-h-[560px] flex-col justify-between overflow-hidden bg-admin-login-panel p-10 md:flex">
             <div className="relative z-10">
-              <img src="/Logo.svg" alt="Jersey Fit" className="h-22 w-auto object-contain" />
+              <img src="/Logo.svg" alt="Jersifit" className="h-22 w-auto object-contain" />
               <p className="mt-8 text-xs font-semibold uppercase tracking-[0.18em] text-admin-lime">
-                JERSEY FIT / CONTROL ROOM
+                JERSIFIT / CONTROL ROOM
               </p>
               <h1 className="mt-4 max-w-sm font-display text-5xl leading-[1.03]">
                 YOUR STORE.
@@ -884,7 +797,7 @@ export function AdminLogin() {
             </p>
             <h2 className="mt-2 font-display text-3xl">Admin sign in</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Sign in to manage your Jersey Fit store.
+              Sign in to manage your Jersifit store.
             </p>
             <label className="mt-8 text-xs font-semibold" htmlFor="admin-email">
               Email address
@@ -1432,7 +1345,7 @@ export function ShowcaseEditor({
       <DialogContent className="admin-dialog max-w-xl">
         <DialogHeader>
           <DialogTitle>Showcase a customer</DialogTitle>
-          <DialogDescription>Share a Jersey Fit moment with the community.</DialogDescription>
+          <DialogDescription>Share a Jersifit moment with the community.</DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(event) => {

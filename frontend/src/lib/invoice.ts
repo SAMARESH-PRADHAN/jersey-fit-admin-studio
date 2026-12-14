@@ -106,10 +106,10 @@ const SELLER = {
   logo: "/arrhenius-logo.png",
 };
 const BRAND = {
-  name: "Jersey Fit",
+  name: "Jersifit",
   line: "A child brand of Arrheniux Enterprises",
-  email: "hello@jerseyfit.in",
-  phone: "+91 98765 43210",
+  email: "jersifitofficials@gmail.com",
+  phone: "+91 97776 24205",
   logo: "/Logo.png",
 };
 const GST_PCT = 5;
@@ -716,5 +716,5 @@ doc.text(
     doc.text(`Page ${p} of ${pages}`, W - M, H - 14, { align: "right" });
   }
 
-  doc.save(`JerseyFit-Invoice-${order.id}.pdf`);
+  doc.save(`Jersifit-Invoice-${order.id}.pdf`);
 }

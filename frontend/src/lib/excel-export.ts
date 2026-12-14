@@ -123,7 +123,7 @@ export async function buildWorkbook<T>(options: ExcelExportOptions<T>) {
   const lastCol = columnLetter(colCount);
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Jersey Fit Admin";
+  workbook.creator = "Jersifit Admin";
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet((options.sheetName ?? options.title).slice(0, 31), {
@@ -247,6 +247,6 @@ export async function downloadExcel<T>(options: ExcelExportOptions<T>) {
     new Blob([buffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }),
-    `jersey-fit-${options.fileName}-${stamp}.xlsx`,
+    `jersifit-${options.fileName}-${stamp}.xlsx`,
   );
 }

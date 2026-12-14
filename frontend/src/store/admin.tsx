@@ -64,7 +64,7 @@ const METHODS: Order["paymentMethod"][] = ["UPI", "Card", "Net Banking", "COD"];
 
 export const DEFAULT_SETTINGS: AdminSettings = {
   gstRate: 5,
-  storeName: "Jersey Fit",
+  storeName: "Jersifit",
   supportEmail: "hello@jerseyfit.in",
   supportPhone: "+91 98765 43210",
   globalRules: {
@@ -172,7 +172,7 @@ function makeSeed(now: number) {
       id: `review-${index + 1}`,
       productId: product.id,
       productName: product.name,
-      customerName: CUSTOMER_NAMES[(index + 3) % CUSTOMER_NAMES.length] ?? "Jersey Fit customer",
+      customerName: CUSTOMER_NAMES[(index + 3) % CUSTOMER_NAMES.length] ?? "Jersifit customer",
       rating,
       text:
         [

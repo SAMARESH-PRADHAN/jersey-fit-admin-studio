@@ -30,7 +30,7 @@ export function GlobalLogoLoader() {
         <span className="absolute inset-0 animate-spin rounded-full border-3 border-transparent border-t-admin-blue border-r-admin-lime" />
         <img
           src="/Logo.svg"
-          alt="Jersey Fit loading"
+          alt="Jersifit loading"
           className="h-10 w-10 object-contain"
         />
       </div>

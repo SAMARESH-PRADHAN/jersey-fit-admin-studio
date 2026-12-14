@@ -6,7 +6,7 @@ import { KEYS } from "@/lib/storage";
 import { Toaster } from "@/components/ui/sonner";
 
 export const Route = createFileRoute("/admin")({
-  head: () => ({ meta: [{ title: "Jersey Fit Admin" }, { name: "description", content: "Manage Jersey Fit products, orders, customers and store settings." }, { name: "robots", content: "noindex, nofollow" }, { property: "og:title", content: "Jersey Fit Admin" }, { property: "og:description", content: "Jersey Fit store operations." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Jersifit Admin" }, { name: "description", content: "Manage Jersifit products, orders, customers and store settings." }, { name: "robots", content: "noindex, nofollow" }, { property: "og:title", content: "Jersifit Admin" }, { property: "og:description", content: "Jersifit store operations." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: AdminRouteLayout,
 });
 
