@@ -19,7 +19,7 @@ import {
 } from "../db/schema/orders.js";
 import { payments } from "../db/schema/payments.js";
 import { coupons } from "../db/schema/rules.js";
-import { PricingEngine } from "./pricing.js";
+import { PricingEngine, type CartPricingBreakdown } from "./pricing.js";
 import type { createOrderInputSchema } from "../validators/index.js";
 import type { z } from "zod";
 import { productImages } from "../db/schema/catalog.js";
@@ -60,13 +60,18 @@ export class OrderService {
     }
   }
 
-  static async createOrder(input: z.infer<typeof createOrderInputSchema>) {
+    /**
+   * Saves a PAID order. Only RazorpayService.fulfil() calls this, after the payment is verified.
+   * `opts.breakdown` is the server-side price that was charged when the Razorpay order was opened.
+   */
+  static async createOrder(
+    input: z.infer<typeof createOrderInputSchema>,
+    opts?: { breakdown?: CartPricingBreakdown },
+  ) {
     // 1. Price everything strictly on the SERVER
-    const breakdown = await PricingEngine.priceCart(
-      input.cart,
-      input.couponCode,
-    );
-
+    const breakdown =
+      opts?.breakdown ??
+      (await PricingEngine.priceCart(input.cart, input.couponCode));
     // 2. Validate payment mode constraints
     const hasReadymade = breakdown.items.some(
       (item) => item.family === "readymade",

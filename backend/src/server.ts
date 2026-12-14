@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import { ApiHandler } from "./api/handler.js";
+import { RazorpayService } from "./services/razorpay.js";
 import { db } from "./db/index.js";
 import { s3Client, StorageService } from "./services/storage.js";
 import { HeadBucketCommand } from "@aws-sdk/client-s3";
@@ -88,6 +89,35 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(404);
       res.end("Media not found");
     }
+    return;
+  }
+
+  // Razorpay webhook (needs the RAW body to check X-Razorpay-Signature)
+  if (req.method === "POST" && req.url === "/api/razorpay/webhook") {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > 1024 * 1024) req.destroy();
+      else chunks.push(c);
+    });
+    req.on("end", async () => {
+      try {
+        const sig = req.headers["x-razorpay-signature"];
+        await RazorpayService.handleWebhook(
+          Buffer.concat(chunks),
+          Array.isArray(sig) ? sig[0] : sig,
+        );
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (error: any) {
+        console.error("Razorpay webhook error:", error?.message);
+        const bad = String(error?.message || "").includes("signature");
+        // 400 = reject forged calls; 500 = let Razorpay retry later
+        res.writeHead(bad ? 400 : 500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false }));
+      }
+    });
     return;
   }
 
