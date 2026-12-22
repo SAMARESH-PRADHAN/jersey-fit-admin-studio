@@ -49,11 +49,17 @@ export async function callBackendApi<T = any>(
   params?: any,
   token?: string,
 ): Promise<T> {
+  // Determine whether this call belongs to the Agent Portal or Admin Panel
+  const isAgentContext =
+    action.startsWith("agent.") ||
+    (typeof window !== "undefined" && window.location.pathname.startsWith("/agent"));
+  const storageKey = isAgentContext ? "jf_agent_session" : "jf_admin_session";
+
   // If running in browser, retrieve session token if not explicitly provided
   let authToken = token;
   if (!authToken && typeof window !== "undefined") {
     try {
-      const sessionStr = window.localStorage.getItem("jf_admin_session");
+      const sessionStr = window.localStorage.getItem(storageKey);
       if (sessionStr) {
         const parsed = JSON.parse(sessionStr);
         authToken = parsed.token;
@@ -76,11 +82,13 @@ export async function callBackendApi<T = any>(
 
     if (!response.ok) {
       if (response.status === 401 && authToken && typeof window !== "undefined") {
-  window.localStorage.removeItem("jf_admin_session");
-  if (!window.location.pathname.startsWith("/admin/login")) {
-    window.location.href = "/admin/login";
-  }
-}
+        window.localStorage.removeItem(storageKey);
+        if (isAgentContext && !window.location.pathname.startsWith("/agent/login")) {
+          window.location.href = "/agent/login";
+        } else if (!isAgentContext && !window.location.pathname.startsWith("/admin/login")) {
+          window.location.href = "/admin/login";
+        }
+      }
       const errorBody = await response.json().catch(() => ({ message: "Unknown server error" }));
       throw new Error(errorBody.message || `Request failed with status ${response.status}`);
     }

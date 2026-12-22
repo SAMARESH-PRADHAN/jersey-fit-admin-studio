@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { customers } from "./customers.js";
 import { productFamilyEnum, products } from "./catalog.js";
-
+import { agents } from "./agents.js";
 
 export type OrderStatus =
   | "Placed"
@@ -68,7 +68,16 @@ export const orders = pgTable("orders", {
   total: integer("total").notNull(),
   status: orderStatusEnum("status").notNull().default("Placed"),
   statusIndex: integer("status_index").notNull().default(0),
-  demo: boolean("demo").default(false).notNull(),
+   demo: boolean("demo").default(false).notNull(),
+
+  // ========== AGENT / REFERRAL FIELDS (NEW) ==========
+  agentId: uuid("agent_id").references(() => agents.id, { onDelete: "set null" }),
+  referralTokenSnapshot: varchar("referral_token_snapshot", { length: 64 }),
+  orderSource: varchar("order_source", { length: 20 }).default("normal").notNull(), // "normal" | "agent"
+  agentCommissionTotal: integer("agent_commission_total").default(0).notNull(),
+  companyCommissionTotal: integer("company_commission_total").default(0).notNull(),
+  // ==================================================
+
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 },(t) => [
@@ -77,6 +86,8 @@ export const orders = pgTable("orders", {
     index("orders_created_at_idx").on(t.createdAt),
     index("orders_updated_at_idx").on(t.updatedAt),
     index("orders_status_idx").on(t.status),
+    index("orders_agent_id_idx").on(t.agentId),           // ← ADD THIS
+    index("orders_order_source_idx").on(t.orderSource),
   ],);
 
 export const orderItems = pgTable("order_items", {
@@ -105,8 +116,17 @@ export const orderItems = pgTable("order_items", {
   sizeBreakdown: jsonb("size_breakdown").$type<
     { size: string; qty: number; names?: string[]; numbers?: string[] }[]
   >(),
-  note: text("note"),
+   note: text("note"),
   discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).default("0").notNull(),
+
+  // ========== AGENT PRICE SNAPSHOT (NEW) ==========
+  originalUnitPrice: integer("original_unit_price"),      // original Jersey Fit price at order time
+  agentUnitPrice: integer("agent_unit_price"),            // price the customer actually paid
+  eligibleMarginPerUnit: integer("eligible_margin_per_unit"), // agentUnitPrice - originalUnitPrice
+  agentCommissionPerUnit: integer("agent_commission_per_unit"),
+  companyCommissionPerUnit: integer("company_commission_per_unit"),
+  // ================================================
+
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 },
 (t) => [index("order_items_order_id_idx").on(t.orderId)],);

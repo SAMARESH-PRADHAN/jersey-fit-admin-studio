@@ -197,7 +197,7 @@ body { font-family: var(--font-body); }
   color-scheme: dark;
 }
 
-.admin-theme.admin-dark {
+.admin-theme.admin-dark, .admin-dark .admin-dialog {
   --background: oklch(0.15 0.025 252);
   --foreground: oklch(0.94 0.012 240);
   --card: oklch(0.19 0.028 252);
@@ -229,7 +229,7 @@ body { font-family: var(--font-body); }
   --admin-muted: oklch(0.67 0.025 245);
 }
 
-.admin-theme.admin-light {
+.admin-theme.admin-light, .admin-light .admin-dialog {
   --background: oklch(0.97 0.008 240);
   --foreground: oklch(0.2 0.03 252);
   --card: oklch(0.995 0.004 240);

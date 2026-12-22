@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
@@ -58,7 +59,7 @@ export class AuthService {
   static async verifyToken(token: string) {
     try {
       const { payload } = await jwtVerify(token, JWT_SECRET);
-      return payload as { userId: string; email: string; role: "admin" | "staff"; name: string };
+return payload as { userId: string; email: string; role: "admin" | "staff" | "agent"; name: string };
     } catch {
       return null;
     }
@@ -104,5 +105,45 @@ export class AuthService {
       },
       token,
     };
+  }
+  private static getEncryptionKey(): Buffer {
+    const raw =
+      process.env.DATA_ENCRYPTION_KEY ||
+      process.env.JWT_SECRET ||
+      "jersey-fit-backend-secret-minimum-32-chars-long!";
+    return crypto.createHash("sha256").update(raw).digest();
+  }
+
+  static encryptSensitive(plain?: string | null): string | null {
+    if (!plain || !plain.trim()) return null;
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", this.getEncryptionKey(), iv);
+    const enc = Buffer.concat([cipher.update(plain.trim(), "utf8"), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return ["enc", iv.toString("hex"), tag.toString("hex"), enc.toString("hex")].join(":");
+  }
+
+  static decryptSensitive(stored?: string | null): string | null {
+    if (!stored) return null;
+    if (!stored.startsWith("enc:")) return stored;
+    const [, ivHex, tagHex, dataHex] = stored.split(":");
+    if (!ivHex || !tagHex || !dataHex) return null;
+    const decipher = crypto.createDecipheriv(
+      "aes-256-gcm",
+      this.getEncryptionKey(),
+      Buffer.from(ivHex, "hex"),
+    );
+    decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+    return Buffer.concat([
+      decipher.update(Buffer.from(dataHex, "hex")),
+      decipher.final(),
+    ]).toString("utf8");
+  }
+
+  static maskValue(val?: string | null, visibleEnd = 4): string | null {
+    if (!val) return null;
+    const clean = val.trim();
+    if (clean.length <= visibleEnd) return "****";
+    return "*".repeat(Math.max(4, clean.length - visibleEnd)) + clean.slice(-visibleEnd);
   }
 }

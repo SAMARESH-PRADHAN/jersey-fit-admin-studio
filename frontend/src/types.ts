@@ -122,6 +122,11 @@ export interface OrderItem {
   numbers?: string[];
   note?: string;
   discountPct?: number;
+    originalUnitPrice?: number | null;
+  agentUnitPrice?: number | null;
+  eligibleMarginPerUnit?: number | null;
+  agentCommissionPerUnit?: number | null;
+  companyCommissionPerUnit?: number | null;
   sizeBreakdown?: {
     size: string;
     qty: number;
@@ -153,6 +158,16 @@ export interface Order {
   statusIndex: number;
   statusHistory: Array<{ status: OrderStatus; date: string; note?: string }>;
   demo: boolean;
+    agentId?: string | null;
+  referralTokenSnapshot?: string | null;
+  orderSource?: "normal" | "agent";
+  agentCommissionTotal?: number;
+  companyCommissionTotal?: number;
+  agentName?: string | null;
+  agentCode?: string | null;
+  commissionStatus?: "pending" | "payable" | "paid" | "reversed" | null;
+  commissions?: AgentCommissionRow[];
+  
 }
 
 export interface Customer {
@@ -197,4 +212,89 @@ export interface AdminSettings {
   globalRules: Record<ProductFamily, RuleOverrides>;
   categoryRules: Record<string, RuleOverrides>;
   subcategoryRules: Record<string, RuleOverrides>;
+}
+
+export interface SalesAgent {
+  id: string;
+  agentCode: string;
+  referralToken: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  address?: string | null;
+  joiningDate: string;
+  status: "active" | "inactive";
+  panMasked?: string | null;
+  aadhaarMasked?: string | null;
+    panNumber?: string | null;
+  aadhaarNumber?: string | null;
+  loginCode?: string | null;
+  aadhaarLast4?: string | null;
+  bankAccountMasked?: string | null;
+  bankAccountNumber?: string | null;
+  accountHolderName?: string | null;
+  ifscCode?: string | null;
+  bankName?: string | null;
+  branchName?: string | null;
+  upiQrUrl?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  totalOrders?: number;
+  totalSales?: number;
+  totalCommission?: number;
+  pendingCommission?: number;
+  payableCommission?: number;
+  paidCommission?: number;
+}
+
+export interface AgentCommissionRow {
+  id: string;
+  agentId: string;
+  agentCode?: string | null;
+  agentName?: string | null;
+  orderId: string;
+  orderItemId: string;
+  productName?: string | null;
+  orderStatus?: OrderStatus | null;
+  originalUnitPrice: number;
+  agentUnitPrice: number;
+  eligibleMarginPerUnit: number;
+  quantity: number;
+  totalEligibleMargin: number;
+  agentCommission: number;
+  companyCommission: number;
+  status: "pending" | "payable" | "paid" | "reversed";
+  payoutId?: string | null;
+  note?: string | null;
+  createdAt: string;
+    upiQrUrl?: string | null;
+}
+
+export interface AgentPayoutRow {
+  id: string;
+  agentId: string;
+  agentCode?: string | null;
+  agentName?: string | null;
+  amount: number;
+  paymentMethod?: string | null;
+  paymentReference?: string | null;
+  payoutDate: string;
+  notes?: string | null;
+  createdByAdminId?: string | null;
+  createdAt: string;
+    upiQrUrl?: string | null;
+}
+
+export interface AgentProductPriceRow {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  subCategory?: string | null;
+  images: string[];
+  originalPrice: number;
+  agentSellingPrice: number;
+  maxAllowedPrice: number;
+  hasCustomPrice: boolean;
+  additionalMargin: number;
 }

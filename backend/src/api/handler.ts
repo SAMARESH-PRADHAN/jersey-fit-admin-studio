@@ -11,6 +11,7 @@ import { StorageService } from "../services/storage.js";
 import { ReportsService } from "../services/reports.js";
 import { BackupService } from "../services/backup.js";
 import { AuditService } from "../services/audit.js";
+import { AgentService } from "../services/agents.js";
 
 export interface RequestContext {
   token?: string;
@@ -20,19 +21,49 @@ export interface RequestContext {
     role: "admin" | "staff";
     name: string;
   };
+  agent?: {
+    userId: string;
+    email: string;
+    role: "agent";
+    name: string;
+  };
 }
 
 export class ApiHandler {
   /**
    * Helper to verify admin auth from Authorization Bearer header
    */
-  static async authenticate(authHeader?: string): Promise<RequestContext> {
+   static async authenticate(authHeader?: string): Promise<RequestContext> {
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return {};
     }
     const token = authHeader.replace("Bearer ", "").trim();
-    const admin = await AuthService.verifyToken(token);
-    return admin ? { token, admin } : {};
+    const payload = await AuthService.verifyToken(token);
+
+    if (!payload) return {};
+
+    if (payload.role === "agent") {
+      return {
+        token,
+        agent: {
+          userId: payload.userId,
+          email: payload.email,
+          role: "agent",
+          name: payload.name,
+        },
+      };
+    }
+
+    // admin or staff
+    return {
+      token,
+      admin: {
+        userId: payload.userId,
+        email: payload.email,
+        role: payload.role as "admin" | "staff",
+        name: payload.name,
+      },
+    };
   }
 
   /**
@@ -44,11 +75,18 @@ export class ApiHandler {
     ctx: RequestContext,
   ): Promise<any> {
     // Check admin requirements
-    const requireAdmin = () => {
+        const requireAdmin = () => {
       if (!ctx.admin) {
         throw new Error("Unauthorized: Admin privileges required.");
       }
     };
+
+   const requireAgent = async () => {
+   if (!ctx.agent) {
+     throw new Error("Unauthorized: Agent login required.");
+   }
+   await AgentService.assertActiveAgent(ctx.agent.userId);
+ };
 
     switch (action) {
       // --- Public Storefront Endpoints ---
@@ -70,8 +108,12 @@ export class ApiHandler {
       case "storefront.validateCoupon":
         return await CouponService.validate(params.code, params.subtotal);
 
-      case "storefront.priceCart":
-        return await PricingEngine.priceCart(params.cart, params.couponCode);
+        case "storefront.priceCart":
+     return await PricingEngine.priceCart(
+       params.cart,
+       params.couponCode,
+       params.referralToken,
+     );
 
            // --- Razorpay (online payment only) ---
       // Orders are created ONLY after a verified Razorpay payment (see RazorpayService.fulfil).
@@ -475,7 +517,190 @@ export class ApiHandler {
 case "admin.rules.list":
   requireAdmin();
   return await RulesService.listRules();
+        // ============================================================
+   // AGENT ROUTES
+   // ============================================================
 
+   // ---------- Admin: Manage Agents ----------
+   case "admin.agents.list": {
+     requireAdmin();
+     return await AgentService.listAgents(params);
+   }
+
+   case "admin.agents.create": {
+     requireAdmin();
+     const result = await AgentService.createAgent(params);
+     await AuditService.log({
+       actorId: ctx.admin?.userId,
+       actorEmail: ctx.admin!.email,
+       action: "agent.create",
+       entity: "agent",
+       entityId: result.agent.id,
+     });
+     return result;
+   }
+
+   case "admin.agents.get": {
+     requireAdmin();
+     return await AgentService.getAgent(params.id);
+   }
+
+   case "admin.agents.detail": {
+     requireAdmin();
+     return await AgentService.getAgentDetail(params.id);
+   }
+
+   case "admin.agents.update": {
+     requireAdmin();
+     const updated = await AgentService.updateAgent(params.id, params.data);
+     await AuditService.log({
+       actorId: ctx.admin?.userId,
+       actorEmail: ctx.admin!.email,
+       action: "agent.update",
+       entity: "agent",
+       entityId: params.id,
+       diff: params.data,
+     });
+     return updated;
+   }
+
+   case "admin.agents.regenerateCode": {
+     requireAdmin();
+     const res = await AgentService.regenerateLoginCode(params.id);
+     await AuditService.log({
+       actorId: ctx.admin?.userId,
+       actorEmail: ctx.admin!.email,
+       action: "agent.regenerate_code",
+       entity: "agent",
+       entityId: params.id,
+     });
+     return res;
+   }
+
+   case "admin.agents.setStatus": {
+     requireAdmin();
+     const updated = await AgentService.setStatus(params.id, params.status);
+     await AuditService.log({
+       actorId: ctx.admin?.userId,
+       actorEmail: ctx.admin!.email,
+       action: "agent.set_status",
+       entity: "agent",
+       entityId: params.id,
+       diff: { status: params.status },
+     });
+     return updated;
+   }
+
+   // ---------- Admin: Commissions & Payouts ----------
+   case "admin.commissions.list": {
+     requireAdmin();
+     return await AgentService.listCommissions(params);
+   }
+
+   case "admin.commissions.markPayable": {
+     requireAdmin();
+     const res = await AgentService.markCommissionsPayable(params);
+     await AuditService.log({
+       actorId: ctx.admin?.userId,
+       actorEmail: ctx.admin!.email,
+       action: "commission.mark_payable",
+       entity: "agent_commission",
+       entityId: (params?.commissionIds ?? []).join(","),
+     });
+     return res;
+   }
+
+   case "admin.commissions.adjustOrder": {
+     requireAdmin();
+     const res = await AgentService.adjustOrderCommission(params);
+     await AuditService.log({
+       actorId: ctx.admin?.userId,
+       actorEmail: ctx.admin!.email,
+       action: "commission.adjust_order",
+       entity: "order",
+       entityId: params?.orderId,
+       diff: params,
+     });
+     return res;
+   }
+
+   case "admin.payouts.record": {
+     requireAdmin();
+     const res = await AgentService.recordPayout(params, ctx.admin?.userId);
+     await AuditService.log({
+       actorId: ctx.admin?.userId,
+       actorEmail: ctx.admin!.email,
+       action: "payout.record",
+       entity: "agent_payout",
+       entityId: res.payout.id,
+       diff: { agentId: params.agentId, amount: params.amount, ref: params.paymentReference },
+     });
+     return res;
+   }
+
+   case "admin.payouts.list": {
+     requireAdmin();
+     return await AgentService.listPayouts(params);
+   }
+
+   // ---------- Agent Login (Public) ----------
+   case "agent.login": {
+     return await AgentService.login(params.loginCode);
+   }
+
+   // ---------- Agent Self Routes (Active Agent Required) ----------
+   case "agent.me": {
+     await requireAgent();
+     return await AgentService.getAgentProfile(ctx.agent!.userId);
+   }
+
+   case "agent.getDashboard": {
+     await requireAgent();
+     return await AgentService.getAgentDashboard(ctx.agent!.userId);
+   }
+
+   case "agent.getProducts": {
+     await requireAgent();
+     return await AgentService.getAgentProducts(ctx.agent!.userId);
+   }
+
+   case "agent.updateProductPrice": {
+     await requireAgent();
+     return await AgentService.updateProductPrice(ctx.agent!.userId, params);
+   }
+
+   case "agent.resetProductPrice": {
+     await requireAgent();
+     return await AgentService.resetProductPrice(ctx.agent!.userId, params.productId);
+   }
+
+   case "agent.getOrders": {
+     await requireAgent();
+     return await AgentService.getAgentOrders(ctx.agent!.userId, params);
+   }
+
+   case "agent.getEarnings": {
+     await requireAgent();
+     return await AgentService.getAgentEarnings(ctx.agent!.userId);
+   }
+
+   case "agent.getReferralInfo": {
+     await requireAgent();
+     return await AgentService.getReferralInfo(ctx.agent!.userId);
+   }
+
+   // ---------- Storefront: Referral Validation & Pricing ----------
+   case "storefront.resolveReferral": {
+     return await AgentService.resolveReferral(params.token);
+   }
+
+   case "storefront.validateReferral": {
+     return await AgentService.validateReferralToken(params.token);
+   }
+
+   case "storefront.getAgentPrice": {
+     return await AgentService.getAgentPrice(params.agentId, params.productId);
+   }
       default:
         throw new Error(`Unknown action: ${action}`);
     }

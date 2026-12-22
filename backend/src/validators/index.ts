@@ -166,6 +166,7 @@ export const createOrderInputSchema = z.object({
   paymentMethod: z.enum(["UPI", "Card", "Net Banking"]).default("UPI"),
     payMode: z.enum(["full", "advance"]),
   couponCode: z.string().optional(),
+  referralToken: z.string().max(128).optional(),
 });
 
 // --- Razorpay ---
@@ -180,3 +181,4 @@ export const loginInputSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
 });
+export * from "./agents.js";

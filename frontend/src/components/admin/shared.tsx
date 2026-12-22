@@ -40,6 +40,7 @@ import {
   TrendingUp,
   Truck,
   Users,
+  UserCheck,
   Wallet,
   X,
 } from "lucide-react";
@@ -127,6 +128,13 @@ const groups: Array<{
       ["Payments", "/admin/payments", CreditCard],
     ] as const,
   },
+    {
+    title: "SALES MANAGEMENT",
+    entries: [
+      ["Sales Agents", "/admin/sales-agents", UserCheck],
+      ["Commissions & Payouts", "/admin/commissions", Wallet],
+    ] as const,
+  },
   {
     title: "CUSTOMERS",
     entries: [
@@ -212,8 +220,10 @@ const logout = () => {
         ? "Product details"
         : location.pathname.includes("/orders/")
           ? "Order details"
-          : location.pathname.includes("/customers/")
-            ? "Customer details"
+                 : location.pathname.includes("/customers/")
+          ? "Customer details"
+          : location.pathname.includes("/sales-agents/")
+            ? "Agent details"
             : "Jersifit Admin");
   const navContent = (
     <>
@@ -1184,10 +1194,12 @@ export function ImageUpload({
   value,
   onChange,
   multiple = false,
+  uploadType = "product_image",
 }: {
   value: string[];
   onChange: (images: string[]) => void;
   multiple?: boolean;
+  uploadType?: "product_image" | "agent_qr";
 }) {
   const [uploading, setUploading] = useState(false);
     const addFiles = async (files: FileList | null) => {
@@ -1214,7 +1226,7 @@ export function ImageUpload({
             {
               dataUrl: optimizedDataUrl,
               fileName: file.name,
-              type: "product_image",
+             type: uploadType,
             },
           );
           if (uploaded?.fileUrl) {
