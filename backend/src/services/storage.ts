@@ -24,8 +24,8 @@ export class StorageService {
   /**
    * Validate MIME type and size. Images <= 2MB, CSV <= 5MB
    */
-  static validateUpload(type: "product_image" | "logo" | "roster", mimeType: string, sizeBytes?: number) {
-    if (type === "product_image" || type === "logo") {
+  static validateUpload(type: "product_image" | "logo" | "roster" | "agent_qr", mimeType: string, sizeBytes?: number) {
+  if (type === "product_image" || type === "logo" || type === "agent_qr") {
       if (!mimeType.startsWith("image/")) {
         throw new Error("Invalid file type: Must be an image");
       }
@@ -54,7 +54,7 @@ export class StorageService {
    * Generates a signed PUT URL for direct client upload
    */
   static async getPresignedUploadUrl(params: {
-    type?: "product_image" | "logo" | "roster";
+   type?: "product_image" | "logo" | "roster" | "agent_qr";
     fileName?: string;
     filename?: string;
     mimeType?: string;
@@ -65,7 +65,7 @@ export class StorageService {
   }) {
     const rawName = params.fileName || params.filename || "file.jpg";
     const mime = params.mimeType || params.contentType || "image/jpeg";
-    const type: "product_image" | "logo" | "roster" = params.type || (params.folder === "products" ? "product_image" : "product_image");
+    const type: "product_image" | "logo" | "roster" | "agent_qr" = params.type || (params.folder === "products" ? "product_image" : "product_image");
 
     this.validateUpload(type, mime, params.sizeBytes);
 
@@ -112,7 +112,7 @@ export class StorageService {
     static async uploadBase64Image(params: {
     dataUrl: string;
     fileName?: string;
-    type?: "product_image" | "logo" | "roster";
+   type?: "product_image" | "logo" | "roster" | "agent_qr";
   }) {
     const match = /^data:([^;]+);base64,(.+)$/.exec(params.dataUrl || "");
     if (!match) {

@@ -109,7 +109,7 @@ import type {
   ShowcaseCustomer,
   OrderItem,
 } from "@/types";
-import { callBackendApi } from "@/lib/api-client";
+import { callBackendApi, resolveMediaUrl } from "@/lib/api-client";
 import { downloadExcel } from "@/lib/excel-export";
 import { downloadInvoice, toInvoiceOrder } from "@/lib/invoice";
 import { downloadProductionSheet } from "@/lib/production-sheet";
@@ -1234,9 +1234,23 @@ function mapServerOrder(o: any): Order {
     createdAt: new Date(o.createdAt).toISOString(),
     updatedAt: new Date(o.updatedAt ?? o.createdAt).toISOString(),
     coupon: o.coupon ?? undefined,
-    items: (o.items ?? []).map((i: any) => ({
+       items: (o.items ?? []).map((i: any) => ({
       ...i,
       subCategory: i.subCategory ?? undefined,
+      logoDataUrl: resolveMediaUrl(i.logoDataUrl ?? i.logoFileUrl) || undefined,
+      rosterFile: i.rosterFileName
+        ? {
+            name: i.rosterFileName,
+            mime: "",
+            dataUrl: resolveMediaUrl(i.rosterFileUrl),
+          }
+        : i.rosterFileUrl
+          ? {
+              name: "roster-file",
+              mime: "",
+              dataUrl: resolveMediaUrl(i.rosterFileUrl),
+            }
+          : undefined,
       discountPct: Number(i.discountPct ?? 0),
     })),
     statusHistory: (o.statusHistory ?? []).map((h: any) => ({
@@ -1254,6 +1268,12 @@ export function OrdersPage() {
   const [status, setStatus] = useState("all");
   const [family, setFamily] = useState("all");
   const [mode, setMode] = useState("all");
+    const [orderSource, setOrderSource] = useState("all");
+  const [agentQuery, setAgentQuery] = useState("");
+  const [debouncedAgentQuery, setDebouncedAgentQuery] = useState("");
+  const [commissionStatus, setCommissionStatus] = useState("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(0); // 0-based for DataTable
 
   const [rows, setRows] = useState<Order[]>([]);
@@ -1261,15 +1281,18 @@ export function OrdersPage() {
   const [loading, setLoading] = useState(false);
 
   // Debounce search so we don't hit API on every keypress
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 350);
+   useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setDebouncedAgentQuery(agentQuery.trim());
+    }, 350);
     return () => window.clearTimeout(t);
-  }, [search]);
+  }, [search, agentQuery]);
 
   // Reset to first page when any filter changes
-  useEffect(() => {
+   useEffect(() => {
     setPage(0);
-  }, [debouncedSearch, status, family, mode]);
+  }, [debouncedSearch, status, family, mode, orderSource, debouncedAgentQuery, commissionStatus, dateFrom, dateTo]);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -1281,12 +1304,17 @@ export function OrdersPage() {
         pageSize: number;
         totalPages: number;
       }>("admin.orders.list", {
-        page: page + 1, // API is 1-based
+         page: page + 1, // API is 1-based
         pageSize: PAGE_SIZE,
         search: debouncedSearch || undefined,
         status,
         family,
         mode,
+        orderSource,
+        agentQuery: debouncedAgentQuery || undefined,
+        commissionStatus,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
       });
 
       const list = Array.isArray(res?.orders) ? res.orders.map(mapServerOrder) : [];
@@ -1300,7 +1328,7 @@ export function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, debouncedSearch, status, family, mode]);
+  }, [page, debouncedSearch, status, family, mode, orderSource, debouncedAgentQuery, commissionStatus, dateFrom, dateTo]);
 
   useEffect(() => {
     void loadOrders();
@@ -1309,8 +1337,20 @@ export function OrdersPage() {
   // of 50 (the backend maximum) so the file has all matching orders.
   const loadOrdersForExport = useCallback(
     async (scope: "filtered" | "all") => {
-      const filters =
-        scope === "all" ? {} : { search: debouncedSearch || undefined, status, family, mode };
+           const filters =
+        scope === "all"
+          ? {}
+          : {
+              search: debouncedSearch || undefined,
+              status,
+              family,
+              mode,
+              orderSource,
+              agentQuery: debouncedAgentQuery || undefined,
+              commissionStatus,
+              dateFrom: dateFrom || undefined,
+              dateTo: dateTo || undefined,
+            };
       const all: Order[] = [];
       for (let p = 1; ; p++) {
         const res = await callBackendApi<{ orders: any[]; totalPages: number }>(
@@ -1323,7 +1363,7 @@ export function OrdersPage() {
       }
       return all;
     },
-    [debouncedSearch, status, family, mode],
+    [debouncedSearch, status, family, mode, orderSource, debouncedAgentQuery, commissionStatus, dateFrom, dateTo],
   );
   return (
     <>
@@ -1376,6 +1416,63 @@ export function OrdersPage() {
       options={["all", "full", "advance"]}
     />
   </div>
+    <div className="space-y-1">
+    <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      Order source
+    </label>
+    <FilterSelect
+      value={orderSource}
+      onChange={setOrderSource}
+      options={["all", "normal", "agent"]}
+    />
+  </div>
+
+  <div className="space-y-1">
+    <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      Agent name / code
+    </label>
+    <Input
+      className="w-full sm:w-44"
+      value={agentQuery}
+      onChange={(event) => setAgentQuery(event.target.value)}
+      placeholder="e.g. AG-1001"
+    />
+  </div>
+
+  <div className="space-y-1">
+    <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      Commission status
+    </label>
+    <FilterSelect
+      value={commissionStatus}
+      onChange={setCommissionStatus}
+      options={["all", "pending", "payable", "paid", "reversed"]}
+    />
+  </div>
+
+  <div className="space-y-1">
+    <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      From date
+    </label>
+    <Input
+      type="date"
+      className="w-36"
+      value={dateFrom}
+      onChange={(event) => setDateFrom(event.target.value)}
+    />
+  </div>
+
+  <div className="space-y-1">
+    <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      To date
+    </label>
+    <Input
+      type="date"
+      className="w-36"
+      value={dateTo}
+      onChange={(event) => setDateTo(event.target.value)}
+    />
+  </div>
 </div>
 
       {loading ? <p className="mb-2 text-xs text-muted-foreground">Loading orders…</p> : null}
@@ -1385,7 +1482,7 @@ export function OrdersPage() {
         loadExportRows={loadOrdersForExport}
         exportName="orders"
         exportTitle="Orders"
-        searchText={`${debouncedSearch}|${status}|${family}|${mode}`}
+        searchText={`${debouncedSearch}|${status}|${family}|${mode}|${orderSource}|${debouncedAgentQuery}|${commissionStatus}|${dateFrom}|${dateTo}`}
         serverTotal={total}
         serverPage={page}
         onServerPageChange={setPage}
@@ -1418,6 +1515,46 @@ export function OrdersPage() {
             render: () => null,
             exportValue: (order) => order.address?.city,
           },
+                  {
+          key: "orderSource",
+          label: "Source",
+          exportValue: (order) =>
+            order.orderSource === "agent"
+              ? `Agent Order (${order.agentCode ?? ""})`
+              : "Normal Order",
+          render: (order) =>
+            order.orderSource === "agent" ? (
+              <div>
+                <Badge variant="outline" className="border-admin-blue/40 bg-admin-blue/15 text-admin-blue">
+                  Agent Order
+                </Badge>
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  {order.agentName ?? "—"} ({order.agentCode ?? ""})
+                </p>
+              </div>
+            ) : (
+              <Badge variant="outline">Normal Order</Badge>
+            ),
+        },
+        {
+          key: "agentCommissionTotal",
+          label: "Commission",
+          exportType: "money",
+          exportValue: (order) => order.agentCommissionTotal ?? 0,
+          render: (order) =>
+            order.orderSource === "agent" ? (
+              <div>
+                <p className="text-xs font-semibold text-admin-lime">
+                  {formatMoney(order.agentCommissionTotal ?? 0)}
+                </p>
+                <p className="text-[10px] capitalize text-muted-foreground">
+                  {order.commissionStatus ?? "pending"}
+                </p>
+              </div>
+            ) : (
+              <span className="text-xs text-muted-foreground">—</span>
+            ),
+        },
           {
             key: "family",
             label: "Family",
@@ -1596,8 +1733,30 @@ function buildRosterRows(item: OrderItem): Array<Array<string | number>> {
 export function OrderDetailPage() {
   const { orders, updateOrderStatus, setOrders, setPayments, payments } = useAdmin();
   const id = useLocation().pathname.split("/").at(-1);
-  const order = orders.find((item) => item.id === id);
+  const cachedOrder = orders.find((item) => item.id === id);
+  const [liveOrder, setLiveOrder] = useState<Order | null>(null);
   const [note, setNote] = useState("");
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [adjustMode, setAdjustMode] = useState<"full_reverse" | "partial_refund">("full_reverse");
+  const [refundAmount, setRefundAmount] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
+  const [adjusting, setAdjusting] = useState(false);
+
+  const refreshOrder = useCallback(async () => {
+    if (!id) return;
+    try {
+      const res = await callBackendApi<any>("admin.orders.get", { id });
+      if (res) setLiveOrder(mapServerOrder(res));
+    } catch {
+      // fall back to cached order
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void refreshOrder();
+  }, [refreshOrder]);
+
+  const order = liveOrder ?? cachedOrder;
   if (!order)
     return (
       <>
@@ -2005,6 +2164,70 @@ export function OrderDetailPage() {
               )}
             </CardContent>
           </Card>
+                 {order.orderSource === "agent" && (
+         <Card className="admin-panel">
+           <CardHeader className="flex-row items-center justify-between">
+             <CardTitle className="text-base">Agent & commission breakdown</CardTitle>
+             <Badge variant="outline" className="border-admin-blue/40 bg-admin-blue/15 text-admin-blue">
+               Agent Order
+             </Badge>
+           </CardHeader>
+           <CardContent className="space-y-3 text-xs">
+             <p>
+               Agent{" "}
+               <span className="float-right font-semibold">
+                 {order.agentName ?? "—"} ({order.agentCode ?? "—"})
+               </span>
+             </p>
+             <p>
+               Commission status{" "}
+               <span className="float-right font-semibold capitalize">
+                 {order.commissionStatus ?? "pending"}
+               </span>
+             </p>
+             <p>
+               Agent commission (80%){" "}
+               <span className="float-right font-semibold text-admin-lime">
+                 {formatMoney(order.agentCommissionTotal ?? 0)}
+               </span>
+             </p>
+             <p>
+               Jersifit share (20%){" "}
+               <span className="float-right font-semibold">
+                 {formatMoney(order.companyCommissionTotal ?? 0)}
+               </span>
+             </p>
+
+             <div className="space-y-2 border-t border-border/70 pt-3">
+               <p className="font-semibold text-muted-foreground">Per-item price breakdown</p>
+               {order.items.map((item, idx) => (
+                 <div key={`${item.productId}-${idx}`} className="rounded-lg border border-border/60 p-2">
+                   <p className="font-medium">{item.productName} × {item.quantity}</p>
+                   <p className="text-[11px] text-muted-foreground">
+                     Original: {formatMoney(item.originalUnitPrice ?? item.unitPrice)} · Agent:{" "}
+                     {formatMoney(item.agentUnitPrice ?? item.unitPrice)} · Margin/unit:{" "}
+                     {formatMoney(item.eligibleMarginPerUnit ?? 0)}
+                   </p>
+                 </div>
+               ))}
+             </div>
+
+             {order.commissionStatus !== "paid" && order.commissionStatus !== "reversed" && (
+               <Button
+                 variant="outline"
+                 className="w-full"
+                 onClick={() => {
+                   setAdjustReason("");
+                   setRefundAmount("");
+                   setAdjustOpen(true);
+                 }}
+               >
+                 Refund / Reverse Commission
+               </Button>
+             )}
+           </CardContent>
+         </Card>
+       )}
           <Card className="admin-panel">
             <CardHeader>
               <CardTitle className="text-base">Update status</CardTitle>
@@ -2044,6 +2267,87 @@ export function OrderDetailPage() {
           </Card>
         </div>
       </div>
+         <Dialog open={adjustOpen} onOpenChange={setAdjustOpen}>
+     <DialogContent className="admin-dialog max-w-md">
+       <DialogHeader>
+         <DialogTitle>Adjust Order Commission</DialogTitle>
+         <DialogDescription>
+           Reverse all commissions on cancellation/full refund, or adjust proportionally for a partial refund.
+         </DialogDescription>
+       </DialogHeader>
+       <div className="space-y-3 text-xs">
+         <label className="block space-y-1 font-medium">
+           Adjustment Type
+           <Select
+             value={adjustMode}
+             onValueChange={(v: "full_reverse" | "partial_refund") => setAdjustMode(v)}
+           >
+             <SelectTrigger>
+               <SelectValue />
+             </SelectTrigger>
+             <SelectContent>
+               <SelectItem value="full_reverse">Full Reversal (Cancel / Full Refund)</SelectItem>
+               <SelectItem value="partial_refund">Partial Refund (Proportional)</SelectItem>
+             </SelectContent>
+           </Select>
+         </label>
+         {adjustMode === "partial_refund" && (
+           <label className="block space-y-1 font-medium">
+             Refund Amount (₹, max {order.total})
+             <Input
+               type="number"
+               min={1}
+               max={order.total}
+               value={refundAmount}
+               onChange={(e) => setRefundAmount(e.target.value)}
+               placeholder="e.g. 500"
+             />
+           </label>
+         )}
+         <label className="block space-y-1 font-medium">
+           Reason *
+           <Input
+             value={adjustReason}
+             onChange={(e) => setAdjustReason(e.target.value)}
+             placeholder="Customer cancelled / partial item return"
+           />
+         </label>
+         <div className="flex justify-end gap-2 pt-2">
+           <Button variant="outline" onClick={() => setAdjustOpen(false)}>
+             Cancel
+           </Button>
+           <Button
+             disabled={adjusting}
+             onClick={async () => {
+               if (!adjustReason.trim()) {
+                 toast.error("Please provide a reason.");
+                 return;
+               }
+               setAdjusting(true);
+               try {
+                 await callBackendApi("admin.commissions.adjustOrder", {
+                   orderId: order.id,
+                   mode: adjustMode,
+                   refundAmount:
+                     adjustMode === "partial_refund" ? Number(refundAmount) : undefined,
+                   reason: adjustReason.trim(),
+                 });
+                 toast.success("Commission updated");
+                 setAdjustOpen(false);
+                 await refreshOrder();
+               } catch (err: any) {
+                 toast.error(err?.message || "Failed to adjust commission");
+               } finally {
+                 setAdjusting(false);
+               }
+             }}
+           >
+             {adjusting ? "Updating…" : "Confirm Adjustment"}
+           </Button>
+         </div>
+       </div>
+     </DialogContent>
+   </Dialog>
     </>
   );
 }

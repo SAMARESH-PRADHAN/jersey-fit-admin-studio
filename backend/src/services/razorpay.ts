@@ -90,7 +90,11 @@ export class RazorpayService {
    */
   static async createCheckout(rawInput: unknown) {
     const input = createOrderInputSchema.parse(rawInput);
-    const breakdown = await PricingEngine.priceCart(input.cart, input.couponCode);
+    const breakdown = await PricingEngine.priceCart(
+      input.cart,
+      input.couponCode,
+      input.referralToken,
+    );
 
     const hasReadymade = breakdown.items.some((i) => i.family === "readymade");
     if (hasReadymade && input.payMode === "advance") {

@@ -11,9 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AgentRouteImport } from './routes/agent'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
 import { Route as AdminCategoriesRouteImport } from './routes/admin.categories'
+import { Route as AdminCommissionsRouteImport } from './routes/admin.commissions'
 import { Route as AdminCouponsRouteImport } from './routes/admin.coupons'
 import { Route as AdminCustomDesignRouteImport } from './routes/admin.custom-design'
 import { Route as AdminCustomersRouteImport } from './routes/admin.customers'
@@ -27,11 +29,19 @@ import { Route as AdminPaymentsRouteImport } from './routes/admin.payments'
 import { Route as AdminPrintSettingsRouteImport } from './routes/admin.print-settings'
 import { Route as AdminProductsRouteImport } from './routes/admin.products'
 import { Route as AdminReviewsRouteImport } from './routes/admin.reviews'
+import { Route as AdminSalesAgentsRouteImport } from './routes/admin.sales-agents'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
+import { Route as AgentIndexRouteImport } from './routes/agent.index'
+import { Route as AgentEarningsRouteImport } from './routes/agent.earnings'
+import { Route as AgentLoginRouteImport } from './routes/agent.login'
+import { Route as AgentOrdersRouteImport } from './routes/agent.orders'
+import { Route as AgentProductsRouteImport } from './routes/agent.products'
+import { Route as AgentProfileRouteImport } from './routes/agent.profile'
 import { Route as AdminCustomersCustomerIdRouteImport } from './routes/admin.customers_.$customerId'
 import { Route as AdminOrdersOrderIdRouteImport } from './routes/admin.orders_.$orderId'
 import { Route as AdminProductsProductIdRouteImport } from './routes/admin.products_.$productId'
 import { Route as AdminProductsNewRouteImport } from './routes/admin.products_.new'
+import { Route as AdminSalesAgentsAgentIdRouteImport } from './routes/admin.sales-agents_.$agentId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,6 +51,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentRoute = AgentRouteImport.update({
+  id: '/agent',
+  path: '/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -56,6 +71,11 @@ const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
 const AdminCategoriesRoute = AdminCategoriesRouteImport.update({
   id: '/categories',
   path: '/categories',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCommissionsRoute = AdminCommissionsRouteImport.update({
+  id: '/commissions',
+  path: '/commissions',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminCouponsRoute = AdminCouponsRouteImport.update({
@@ -123,10 +143,45 @@ const AdminReviewsRoute = AdminReviewsRouteImport.update({
   path: '/reviews',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSalesAgentsRoute = AdminSalesAgentsRouteImport.update({
+  id: '/sales-agents',
+  path: '/sales-agents',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSettingsRoute = AdminSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => AdminRoute,
+} as any)
+const AgentIndexRoute = AgentIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AgentRoute,
+} as any)
+const AgentEarningsRoute = AgentEarningsRouteImport.update({
+  id: '/earnings',
+  path: '/earnings',
+  getParentRoute: () => AgentRoute,
+} as any)
+const AgentLoginRoute = AgentLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => AgentRoute,
+} as any)
+const AgentOrdersRoute = AgentOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => AgentRoute,
+} as any)
+const AgentProductsRoute = AgentProductsRouteImport.update({
+  id: '/products',
+  path: '/products',
+  getParentRoute: () => AgentRoute,
+} as any)
+const AgentProfileRoute = AgentProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AgentRoute,
 } as any)
 const AdminCustomersCustomerIdRoute =
   AdminCustomersCustomerIdRouteImport.update({
@@ -149,12 +204,19 @@ const AdminProductsNewRoute = AdminProductsNewRouteImport.update({
   path: '/products/new',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSalesAgentsAgentIdRoute = AdminSalesAgentsAgentIdRouteImport.update({
+  id: '/sales-agents_/$agentId',
+  path: '/sales-agents/$agentId',
+  getParentRoute: () => AdminRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/agent': typeof AgentRouteWithChildren
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/coupons': typeof AdminCouponsRoute
   '/admin/custom-design': typeof AdminCustomDesignRoute
   '/admin/customers': typeof AdminCustomersRoute
@@ -168,17 +230,26 @@ export interface FileRoutesByFullPath {
   '/admin/print-settings': typeof AdminPrintSettingsRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/sales-agents': typeof AdminSalesAgentsRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/agent/earnings': typeof AgentEarningsRoute
+  '/agent/login': typeof AgentLoginRoute
+  '/agent/orders': typeof AgentOrdersRoute
+  '/agent/products': typeof AgentProductsRoute
+  '/agent/profile': typeof AgentProfileRoute
   '/admin/': typeof AdminIndexRoute
+  '/agent/': typeof AgentIndexRoute
   '/admin/customers/$customerId': typeof AdminCustomersCustomerIdRoute
   '/admin/orders/$orderId': typeof AdminOrdersOrderIdRoute
   '/admin/products/$productId': typeof AdminProductsProductIdRoute
   '/admin/products/new': typeof AdminProductsNewRoute
+  '/admin/sales-agents/$agentId': typeof AdminSalesAgentsAgentIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/coupons': typeof AdminCouponsRoute
   '/admin/custom-design': typeof AdminCustomDesignRoute
   '/admin/customers': typeof AdminCustomersRoute
@@ -192,19 +263,29 @@ export interface FileRoutesByTo {
   '/admin/print-settings': typeof AdminPrintSettingsRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/sales-agents': typeof AdminSalesAgentsRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/agent/earnings': typeof AgentEarningsRoute
+  '/agent/login': typeof AgentLoginRoute
+  '/agent/orders': typeof AgentOrdersRoute
+  '/agent/products': typeof AgentProductsRoute
+  '/agent/profile': typeof AgentProfileRoute
   '/admin': typeof AdminIndexRoute
+  '/agent': typeof AgentIndexRoute
   '/admin/customers/$customerId': typeof AdminCustomersCustomerIdRoute
   '/admin/orders/$orderId': typeof AdminOrdersOrderIdRoute
   '/admin/products/$productId': typeof AdminProductsProductIdRoute
   '/admin/products/new': typeof AdminProductsNewRoute
+  '/admin/sales-agents/$agentId': typeof AdminSalesAgentsAgentIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/agent': typeof AgentRouteWithChildren
   '/admin/analytics': typeof AdminAnalyticsRoute
   '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/coupons': typeof AdminCouponsRoute
   '/admin/custom-design': typeof AdminCustomDesignRoute
   '/admin/customers': typeof AdminCustomersRoute
@@ -218,20 +299,30 @@ export interface FileRoutesById {
   '/admin/print-settings': typeof AdminPrintSettingsRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/admin/sales-agents': typeof AdminSalesAgentsRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/agent/earnings': typeof AgentEarningsRoute
+  '/agent/login': typeof AgentLoginRoute
+  '/agent/orders': typeof AgentOrdersRoute
+  '/agent/products': typeof AgentProductsRoute
+  '/agent/profile': typeof AgentProfileRoute
   '/admin/': typeof AdminIndexRoute
+  '/agent/': typeof AgentIndexRoute
   '/admin/customers_/$customerId': typeof AdminCustomersCustomerIdRoute
   '/admin/orders_/$orderId': typeof AdminOrdersOrderIdRoute
   '/admin/products_/$productId': typeof AdminProductsProductIdRoute
   '/admin/products_/new': typeof AdminProductsNewRoute
+  '/admin/sales-agents_/$agentId': typeof AdminSalesAgentsAgentIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/admin'
+    | '/agent'
     | '/admin/analytics'
     | '/admin/categories'
+    | '/admin/commissions'
     | '/admin/coupons'
     | '/admin/custom-design'
     | '/admin/customers'
@@ -245,17 +336,26 @@ export interface FileRouteTypes {
     | '/admin/print-settings'
     | '/admin/products'
     | '/admin/reviews'
+    | '/admin/sales-agents'
     | '/admin/settings'
+    | '/agent/earnings'
+    | '/agent/login'
+    | '/agent/orders'
+    | '/agent/products'
+    | '/agent/profile'
     | '/admin/'
+    | '/agent/'
     | '/admin/customers/$customerId'
     | '/admin/orders/$orderId'
     | '/admin/products/$productId'
     | '/admin/products/new'
+    | '/admin/sales-agents/$agentId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/admin/analytics'
     | '/admin/categories'
+    | '/admin/commissions'
     | '/admin/coupons'
     | '/admin/custom-design'
     | '/admin/customers'
@@ -269,18 +369,28 @@ export interface FileRouteTypes {
     | '/admin/print-settings'
     | '/admin/products'
     | '/admin/reviews'
+    | '/admin/sales-agents'
     | '/admin/settings'
+    | '/agent/earnings'
+    | '/agent/login'
+    | '/agent/orders'
+    | '/agent/products'
+    | '/agent/profile'
     | '/admin'
+    | '/agent'
     | '/admin/customers/$customerId'
     | '/admin/orders/$orderId'
     | '/admin/products/$productId'
     | '/admin/products/new'
+    | '/admin/sales-agents/$agentId'
   id:
     | '__root__'
     | '/'
     | '/admin'
+    | '/agent'
     | '/admin/analytics'
     | '/admin/categories'
+    | '/admin/commissions'
     | '/admin/coupons'
     | '/admin/custom-design'
     | '/admin/customers'
@@ -294,17 +404,26 @@ export interface FileRouteTypes {
     | '/admin/print-settings'
     | '/admin/products'
     | '/admin/reviews'
+    | '/admin/sales-agents'
     | '/admin/settings'
+    | '/agent/earnings'
+    | '/agent/login'
+    | '/agent/orders'
+    | '/agent/products'
+    | '/agent/profile'
     | '/admin/'
+    | '/agent/'
     | '/admin/customers_/$customerId'
     | '/admin/orders_/$orderId'
     | '/admin/products_/$productId'
     | '/admin/products_/new'
+    | '/admin/sales-agents_/$agentId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  AgentRoute: typeof AgentRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -321,6 +440,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent': {
+      id: '/agent'
+      path: '/agent'
+      fullPath: '/agent'
+      preLoaderRoute: typeof AgentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -342,6 +468,13 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/admin/categories'
       preLoaderRoute: typeof AdminCategoriesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/commissions': {
+      id: '/admin/commissions'
+      path: '/commissions'
+      fullPath: '/admin/commissions'
+      preLoaderRoute: typeof AdminCommissionsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/coupons': {
@@ -435,12 +568,61 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminReviewsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/sales-agents': {
+      id: '/admin/sales-agents'
+      path: '/sales-agents'
+      fullPath: '/admin/sales-agents'
+      preLoaderRoute: typeof AdminSalesAgentsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/settings': {
       id: '/admin/settings'
       path: '/settings'
       fullPath: '/admin/settings'
       preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/agent/': {
+      id: '/agent/'
+      path: '/'
+      fullPath: '/agent/'
+      preLoaderRoute: typeof AgentIndexRouteImport
+      parentRoute: typeof AgentRoute
+    }
+    '/agent/earnings': {
+      id: '/agent/earnings'
+      path: '/earnings'
+      fullPath: '/agent/earnings'
+      preLoaderRoute: typeof AgentEarningsRouteImport
+      parentRoute: typeof AgentRoute
+    }
+    '/agent/login': {
+      id: '/agent/login'
+      path: '/login'
+      fullPath: '/agent/login'
+      preLoaderRoute: typeof AgentLoginRouteImport
+      parentRoute: typeof AgentRoute
+    }
+    '/agent/orders': {
+      id: '/agent/orders'
+      path: '/orders'
+      fullPath: '/agent/orders'
+      preLoaderRoute: typeof AgentOrdersRouteImport
+      parentRoute: typeof AgentRoute
+    }
+    '/agent/products': {
+      id: '/agent/products'
+      path: '/products'
+      fullPath: '/agent/products'
+      preLoaderRoute: typeof AgentProductsRouteImport
+      parentRoute: typeof AgentRoute
+    }
+    '/agent/profile': {
+      id: '/agent/profile'
+      path: '/profile'
+      fullPath: '/agent/profile'
+      preLoaderRoute: typeof AgentProfileRouteImport
+      parentRoute: typeof AgentRoute
     }
     '/admin/customers_/$customerId': {
       id: '/admin/customers_/$customerId'
@@ -470,12 +652,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProductsNewRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/sales-agents_/$agentId': {
+      id: '/admin/sales-agents_/$agentId'
+      path: '/sales-agents/$agentId'
+      fullPath: '/admin/sales-agents/$agentId'
+      preLoaderRoute: typeof AdminSalesAgentsAgentIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
   }
 }
 
 interface AdminRouteChildren {
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
   AdminCategoriesRoute: typeof AdminCategoriesRoute
+  AdminCommissionsRoute: typeof AdminCommissionsRoute
   AdminCouponsRoute: typeof AdminCouponsRoute
   AdminCustomDesignRoute: typeof AdminCustomDesignRoute
   AdminCustomersRoute: typeof AdminCustomersRoute
@@ -489,17 +679,20 @@ interface AdminRouteChildren {
   AdminPrintSettingsRoute: typeof AdminPrintSettingsRoute
   AdminProductsRoute: typeof AdminProductsRoute
   AdminReviewsRoute: typeof AdminReviewsRoute
+  AdminSalesAgentsRoute: typeof AdminSalesAgentsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminCustomersCustomerIdRoute: typeof AdminCustomersCustomerIdRoute
   AdminOrdersOrderIdRoute: typeof AdminOrdersOrderIdRoute
   AdminProductsProductIdRoute: typeof AdminProductsProductIdRoute
   AdminProductsNewRoute: typeof AdminProductsNewRoute
+  AdminSalesAgentsAgentIdRoute: typeof AdminSalesAgentsAgentIdRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAnalyticsRoute: AdminAnalyticsRoute,
   AdminCategoriesRoute: AdminCategoriesRoute,
+  AdminCommissionsRoute: AdminCommissionsRoute,
   AdminCouponsRoute: AdminCouponsRoute,
   AdminCustomDesignRoute: AdminCustomDesignRoute,
   AdminCustomersRoute: AdminCustomersRoute,
@@ -513,19 +706,42 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminPrintSettingsRoute: AdminPrintSettingsRoute,
   AdminProductsRoute: AdminProductsRoute,
   AdminReviewsRoute: AdminReviewsRoute,
+  AdminSalesAgentsRoute: AdminSalesAgentsRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminCustomersCustomerIdRoute: AdminCustomersCustomerIdRoute,
   AdminOrdersOrderIdRoute: AdminOrdersOrderIdRoute,
   AdminProductsProductIdRoute: AdminProductsProductIdRoute,
   AdminProductsNewRoute: AdminProductsNewRoute,
+  AdminSalesAgentsAgentIdRoute: AdminSalesAgentsAgentIdRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
+interface AgentRouteChildren {
+  AgentEarningsRoute: typeof AgentEarningsRoute
+  AgentLoginRoute: typeof AgentLoginRoute
+  AgentOrdersRoute: typeof AgentOrdersRoute
+  AgentProductsRoute: typeof AgentProductsRoute
+  AgentProfileRoute: typeof AgentProfileRoute
+  AgentIndexRoute: typeof AgentIndexRoute
+}
+
+const AgentRouteChildren: AgentRouteChildren = {
+  AgentEarningsRoute: AgentEarningsRoute,
+  AgentLoginRoute: AgentLoginRoute,
+  AgentOrdersRoute: AgentOrdersRoute,
+  AgentProductsRoute: AgentProductsRoute,
+  AgentProfileRoute: AgentProfileRoute,
+  AgentIndexRoute: AgentIndexRoute,
+}
+
+const AgentRouteWithChildren = AgentRoute._addFileChildren(AgentRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  AgentRoute: AgentRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

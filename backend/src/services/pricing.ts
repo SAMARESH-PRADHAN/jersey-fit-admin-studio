@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { products } from "../db/schema/catalog.js";
 import { customDesignOptions, storeSettings } from "../db/schema/settings.js";
+import { agents, agentProductPrices } from "../db/schema/agents.js";
 import { CouponService } from "./coupons.js";
 import { RulesService } from "./rules.js";
 import type { cartItemInputSchema } from "../validators/index.js";
@@ -16,6 +17,14 @@ export interface PricedCartItem {
   subCategory?: string;
   quantity: number;
   unitPrice: number;
+  originalUnitPrice: number;
+  agentUnitPrice: number;
+  eligibleMarginPerUnit: number;
+  totalEligibleMargin: number;
+  agentCommission: number;
+  companyCommission: number;
+  agentCommissionPerUnit: number;
+  companyCommissionPerUnit: number;
   baseTotal: number;
   discountPct: number;
   discountAmount: number;
@@ -46,19 +55,62 @@ export interface CartPricingBreakdown {
   gstRate: number;
   gst: number;
   total: number;
+  agentId?: string;
+  referralTokenSnapshot?: string;
+  orderSource: "normal" | "agent";
+  agentCommissionTotal: number;
+  companyCommissionTotal: number;
 }
 
 export class PricingEngine {
   static async priceCart(
     cartItems: Array<z.infer<typeof cartItemInputSchema>>,
     couponCode?: string,
+    referralToken?: string,
   ): Promise<CartPricingBreakdown> {
     const [settings] = await db.select().from(storeSettings).limit(1);
     const gstRate = settings ? Number(settings.gstRate) : 5.0;
 
+    // Resolve active referring agent if a referral token was provided
+    let activeAgentId: string | undefined;
+    let validTokenSnapshot: string | undefined;
+    const agentPriceMap = new Map<string, number>();
+
+    const cleanToken = referralToken?.trim();
+    if (cleanToken) {
+      const [agent] = await db
+        .select({ id: agents.id, status: agents.status, referralToken: agents.referralToken })
+        .from(agents)
+        .where(eq(agents.referralToken, cleanToken))
+        .limit(1);
+
+      if (agent && agent.status === "active") {
+        activeAgentId = agent.id;
+        validTokenSnapshot = agent.referralToken;
+
+        const productIds = Array.from(new Set(cartItems.map((c) => c.productId)));
+        if (productIds.length > 0) {
+          const overrides = await db
+            .select()
+            .from(agentProductPrices)
+            .where(
+              and(
+                eq(agentProductPrices.agentId, agent.id),
+                inArray(agentProductPrices.productId, productIds),
+              ),
+            );
+          for (const ov of overrides) {
+            agentPriceMap.set(ov.productId, ov.agentSellingPrice);
+          }
+        }
+      }
+    }
+
     let itemsBaseSubtotal = 0;
     let totalTierDiscount = 0;
     let totalPrintCharges = 0;
+    let agentCommissionTotal = 0;
+    let companyCommissionTotal = 0;
 
     const pricedItems: PricedCartItem[] = [];
 
@@ -117,7 +169,8 @@ export class PricingEngine {
         }
       }
 
-         const isCustomDesignTshirt = prod.id === "ct1" || prod.section === "Custom Your Design";
+           const isCustomDesignTshirt = prod.id === "ct1" || prod.section === "Custom Your Design";
+      let originalUnitPrice = prod.price;
       let effectiveUnitPrice = prod.price;
 
       if (isCustomDesignTshirt) {
@@ -134,8 +187,26 @@ export class PricingEngine {
         if (!matchedOpt) {
           throw new Error(`Invalid custom design option: ${item.printType || "none"}`);
         }
+        originalUnitPrice = matchedOpt.price;
         effectiveUnitPrice = matchedOpt.price;
+      } else if (activeAgentId && agentPriceMap.has(prod.id)) {
+        const candidatePrice = agentPriceMap.get(prod.id)!;
+        if (candidatePrice >= prod.price && candidatePrice <= prod.price + 100) {
+          effectiveUnitPrice = candidatePrice;
+        }
       }
+
+      const eligibleMarginPerUnit = isCustomDesignTshirt
+        ? 0
+        : Math.max(0, effectiveUnitPrice - originalUnitPrice);
+      const totalEligibleMargin = eligibleMarginPerUnit * item.quantity;
+      const itemAgentCommission = Math.round((totalEligibleMargin * 80) / 100);
+      const itemCompanyCommission = totalEligibleMargin - itemAgentCommission;
+      const agentCommissionPerUnit = Math.round((eligibleMarginPerUnit * 80) / 100);
+      const companyCommissionPerUnit = eligibleMarginPerUnit - agentCommissionPerUnit;
+
+      agentCommissionTotal += itemAgentCommission;
+      companyCommissionTotal += itemCompanyCommission;
 
       const baseTotal = effectiveUnitPrice * item.quantity;
       const discountAmount = Math.round((baseTotal * discountPct) / 100);
@@ -176,6 +247,14 @@ export class PricingEngine {
         subCategory: prod.subCategory ?? undefined,
         quantity: item.quantity,
         unitPrice: effectiveUnitPrice,
+             originalUnitPrice,
+     agentUnitPrice: effectiveUnitPrice,
+     eligibleMarginPerUnit,
+     totalEligibleMargin,
+     agentCommission: itemAgentCommission,
+     companyCommission: itemCompanyCommission,
+     agentCommissionPerUnit,
+     companyCommissionPerUnit,
         baseTotal,
         discountPct,
         discountAmount,
@@ -213,18 +292,23 @@ export class PricingEngine {
     const gst = Math.round((taxableSubtotal * gstRate) / 100);
     const total = taxableSubtotal + gst;
 
-    return {
-      items: pricedItems,
-      itemsBaseSubtotal,
-      totalTierDiscount,
-      totalPrintCharges,
-      subtotal,
-      couponDiscount,
-      couponCode: appliedCoupon,
-      taxableSubtotal,
-      gstRate,
-      gst,
-      total,
-    };
+     return {
+   items: pricedItems,
+   itemsBaseSubtotal,
+   totalTierDiscount,
+   totalPrintCharges,
+   subtotal,
+   couponDiscount,
+   couponCode: appliedCoupon,
+   taxableSubtotal,
+   gstRate,
+   gst,
+   total,
+   agentId: activeAgentId,
+   referralTokenSnapshot: validTokenSnapshot,
+   orderSource: activeAgentId ? "agent" : "normal",
+   agentCommissionTotal,
+   companyCommissionTotal,
+ };
   }
 }

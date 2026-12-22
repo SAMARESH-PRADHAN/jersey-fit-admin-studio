@@ -22,6 +22,7 @@ import { coupons } from "../db/schema/rules.js";
 import { PricingEngine, type CartPricingBreakdown } from "./pricing.js";
 import type { createOrderInputSchema } from "../validators/index.js";
 import type { z } from "zod";
+import { agents, agentCommissions } from "../db/schema/agents.js";
 import { productImages } from "../db/schema/catalog.js";
 
 const STATUS_FLOW: OrderStatus[] = [
@@ -70,8 +71,8 @@ export class OrderService {
   ) {
     // 1. Price everything strictly on the SERVER
     const breakdown =
-      opts?.breakdown ??
-      (await PricingEngine.priceCart(input.cart, input.couponCode));
+   opts?.breakdown ??
+   (await PricingEngine.priceCart(input.cart, input.couponCode, input.referralToken));
     // 2. Validate payment mode constraints
     const hasReadymade = breakdown.items.some(
       (item) => item.family === "readymade",
@@ -135,36 +136,70 @@ export class OrderService {
         total: breakdown.total,
         status: "Placed",
         statusIndex: 0,
+             agentId: breakdown.agentId ?? null,
+     referralTokenSnapshot: breakdown.referralTokenSnapshot ?? null,
+     orderSource: breakdown.orderSource ?? "normal",
+     agentCommissionTotal: breakdown.agentCommissionTotal ?? 0,
+     companyCommissionTotal: breakdown.companyCommissionTotal ?? 0,
         createdAt: now,
         updatedAt: now,
       })
       .returning();
 
-    // Insert Order Items
-    for (const item of breakdown.items) {
-      await db.insert(orderItems).values({
-        orderId,
-        productId: item.productId,
-        productName: item.productName,
-        family: item.family,
-        section: item.section,
-        category: item.category,
-        subCategory: item.subCategory,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        size: item.size,
-        printType: item.printType,
-        addOns: item.addOns,
-        logoFileUrl: item.logoFileUrl,
-        rosterFileUrl: item.rosterFileUrl,
-        rosterFileName: item.rosterFileName,
-        names: item.names,
-        numbers: item.numbers,
-        sizeBreakdown: item.sizeBreakdown,
-        note: item.note,
-        discountPct: String(item.discountPct),
-      });
-    }
+   // Insert Order Items + Agent Commissions
+ for (const item of breakdown.items) {
+   const [insertedItem] = await db
+     .insert(orderItems)
+     .values({
+       orderId,
+       productId: item.productId,
+       productName: item.productName,
+       family: item.family,
+       section: item.section,
+       category: item.category,
+       subCategory: item.subCategory,
+       quantity: item.quantity,
+       unitPrice: item.unitPrice,
+       size: item.size,
+       printType: item.printType,
+       addOns: item.addOns,
+       logoFileUrl: item.logoFileUrl,
+       rosterFileUrl: item.rosterFileUrl,
+       rosterFileName: item.rosterFileName,
+       names: item.names,
+       numbers: item.numbers,
+       sizeBreakdown: item.sizeBreakdown,
+       note: item.note,
+       discountPct: String(item.discountPct),
+       originalUnitPrice: item.originalUnitPrice,
+       agentUnitPrice: item.agentUnitPrice,
+       eligibleMarginPerUnit: item.eligibleMarginPerUnit,
+       agentCommissionPerUnit: item.agentCommissionPerUnit,
+       companyCommissionPerUnit: item.companyCommissionPerUnit,
+     })
+     .returning({ id: orderItems.id });
+
+      if (breakdown.agentId && insertedItem && item.totalEligibleMargin > 0) {
+     await db
+       .insert(agentCommissions)
+       .values({
+         agentId: breakdown.agentId,
+         orderId,
+         orderItemId: insertedItem.id,
+         originalUnitPrice: item.originalUnitPrice,
+         agentUnitPrice: item.agentUnitPrice,
+         eligibleMarginPerUnit: item.eligibleMarginPerUnit,
+         quantity: item.quantity,
+         totalEligibleMargin: item.totalEligibleMargin,
+         agentCommission: item.agentCommission,
+         companyCommission: item.companyCommission,
+         status: "pending",
+         createdAt: now,
+         updatedAt: now,
+       })
+       .onConflictDoNothing({ target: agentCommissions.orderItemId });
+   }
+ }
 
     // Record initial status history
     await db.insert(orderStatusHistory).values({
@@ -242,11 +277,23 @@ export class OrderService {
     }
 
     await db.insert(orderStatusHistory).values({
+      
       orderId: id,
       status,
       date: now,
       note,
     });
+     if (status === "Delivered" && order.balancePaid === 0) {
+   await db
+     .update(agentCommissions)
+     .set({ status: "payable", updatedAt: now })
+     .where(
+       and(
+         eq(agentCommissions.orderId, id),
+         eq(agentCommissions.status, "pending"),
+       ),
+     );
+ }
 
     return order;
     // });
@@ -303,6 +350,18 @@ export class OrderService {
         status: "Collected",
       });
     }
+
+     if (updatedOrder && updatedOrder.status === "Delivered") {
+   await db
+     .update(agentCommissions)
+     .set({ status: "payable", updatedAt: now })
+     .where(
+       and(
+         eq(agentCommissions.orderId, orderId),
+         eq(agentCommissions.status, "pending"),
+       ),
+     );
+ }
 
     return updatedOrder;
     // });
@@ -420,11 +479,17 @@ export class OrderService {
     };
   }
 
-  static async listOrders(filter?: {
+   static async listOrders(filter?: {
     search?: string;
     status?: string;
     family?: string;
     mode?: string;
+    orderSource?: "all" | "normal" | "agent";
+    agentId?: string;
+    agentQuery?: string;
+    commissionStatus?: string;
+    dateFrom?: string;
+    dateTo?: string;
     page?: number;
     pageSize?: number;
   }) {
@@ -440,8 +505,41 @@ export class OrderService {
     if (filter?.mode && filter.mode !== "all") {
       conditions.push(eq(orders.payMode, filter.mode as "full" | "advance"));
     }
+    if (filter?.orderSource && filter.orderSource !== "all") {
+      conditions.push(eq(orders.orderSource, filter.orderSource));
+    }
+    if (filter?.agentId) {
+      conditions.push(eq(orders.agentId, filter.agentId));
+    }
+    if (filter?.agentQuery?.trim()) {
+      const aq = "%" + filter.agentQuery.trim().toLowerCase() + "%";
+      conditions.push(
+        sql`EXISTS (
+          SELECT 1 FROM ${agents}
+          WHERE ${agents.id} = ${orders.agentId}
+            AND (LOWER(${agents.fullName}) LIKE ${aq} OR LOWER(${agents.agentCode}) LIKE ${aq})
+        )`,
+      );
+    }
+    if (filter?.commissionStatus && filter.commissionStatus !== "all") {
+      conditions.push(
+        sql`EXISTS (
+          SELECT 1 FROM ${agentCommissions}
+          WHERE ${agentCommissions.orderId} = ${orders.id}
+            AND ${agentCommissions.status} = ${filter.commissionStatus}
+        )`,
+      );
+    }
+    if (filter?.dateFrom) {
+      conditions.push(gte(orders.createdAt, new Date(filter.dateFrom)));
+    }
+    if (filter?.dateTo) {
+      const end = new Date(filter.dateTo);
+      end.setHours(23, 59, 59, 999);
+      conditions.push(sql`${orders.createdAt} <= ${end}`);
+    }
     if (filter?.search?.trim()) {
-      const s = `%${filter.search.trim().toLowerCase()}%`;
+      const s = "%" + filter.search.trim().toLowerCase() + "%";
       conditions.push(
         or(
           sql`LOWER(${orders.id}) LIKE ${s}`,
@@ -450,7 +548,7 @@ export class OrderService {
         )!,
       );
     }
-// Family: order must have at least one item with that family
+    // Family: order must have at least one item with that family
     if (filter?.family && filter.family !== "all") {
       conditions.push(
         sql`EXISTS (
@@ -523,18 +621,44 @@ export class OrderService {
       historyMap.get(hist.orderId)!.push(hist);
     }
 
-    // Optional family filter (needs items) — filter this page only
-    let enriched = pageOrders.map((ord) => ({
-      ...ord,
-      items: itemsMap.get(ord.id) ?? [],
-      statusHistory: historyMap.get(ord.id) ?? [],
-    }));
+       const agentIds = Array.from(
+      new Set(pageOrders.map((o) => o.agentId).filter((id): id is string => Boolean(id))),
+    );
+    const agentRows =
+      agentIds.length > 0
+        ? await db
+            .select({ id: agents.id, fullName: agents.fullName, agentCode: agents.agentCode })
+            .from(agents)
+            .where(inArray(agents.id, agentIds))
+        : [];
+    const agentMap = new Map(agentRows.map((a) => [a.id, a]));
 
-    // if (filter?.family && filter.family !== "all") {
-    //   enriched = enriched.filter((ord) =>
-    //     ord.items.some((i) => i.family === filter.family),
-    //   );
-    // }
+    const orderComms =
+      orderIds.length > 0
+        ? await db
+            .select()
+            .from(agentCommissions)
+            .where(inArray(agentCommissions.orderId, orderIds))
+        : [];
+    const commsMap = new Map<string, typeof orderComms>();
+    for (const c of orderComms) {
+      if (!commsMap.has(c.orderId)) commsMap.set(c.orderId, []);
+      commsMap.get(c.orderId)!.push(c);
+    }
+
+    const enriched = pageOrders.map((ord) => {
+      const ag = ord.agentId ? agentMap.get(ord.agentId) : undefined;
+      const comms = commsMap.get(ord.id) ?? [];
+      return {
+        ...ord,
+        agentName: ag?.fullName ?? null,
+        agentCode: ag?.agentCode ?? null,
+        commissionStatus: comms[0]?.status ?? null,
+        commissions: comms,
+        items: itemsMap.get(ord.id) ?? [],
+        statusHistory: historyMap.get(ord.id) ?? [],
+      };
+    });
 
     const maxUpdatedAt =
       pageOrders.reduce<string | null>((max, o) => {
@@ -574,8 +698,25 @@ export class OrderService {
       .where(eq(orderStatusHistory.orderId, id))
       .orderBy(orderStatusHistory.date);
 
+       const [ag] = order.agentId
+      ? await db
+          .select({ id: agents.id, fullName: agents.fullName, agentCode: agents.agentCode })
+          .from(agents)
+          .where(eq(agents.id, order.agentId))
+          .limit(1)
+      : [undefined];
+
+    const comms = await db
+      .select()
+      .from(agentCommissions)
+      .where(eq(agentCommissions.orderId, id));
+
     return {
       ...order,
+      agentName: ag?.fullName ?? null,
+      agentCode: ag?.agentCode ?? null,
+      commissionStatus: comms[0]?.status ?? null,
+      commissions: comms,
       items,
       statusHistory: history,
     };
